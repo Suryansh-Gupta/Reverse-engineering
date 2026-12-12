@@ -60,6 +60,7 @@ button, select, input { font: inherit; color: inherit; }
 .modal { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 560px; max-width: calc(100vw - 32px); max-height: calc(100% - 40px);
   overflow: auto; padding: 14px 18px 18px; display: none; z-index: 5; }
 .modal.open { display: block; }
+.modal.wide { width: 860px; }
 .modal h2 { margin: 0 0 2px; font-size: 22px; font-weight: 800; }
 .modal h3 { margin: 14px 0 6px; font-size: 16px; font-weight: 700; color: var(--gold); }
 .modal p { margin: 4px 0; color: var(--muted); font-size: 14px; }
@@ -68,11 +69,13 @@ button, select, input { font: inherit; color: inherit; }
 .grid2 label { display: block; font-size: 13px; color: var(--muted); }
 select { width: 100%; background: var(--panel-2); border: 3px solid var(--line); border-radius: 9px; padding: 3px 8px; }
 select option { background: #3a3147; color: #fff8ec; }
+.range { display: block; margin-top: 12px; }
+.range input { width: 100%; accent-color: var(--gold); }
 .check { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 15px; margin-top: 10px; }
 .primary { background: var(--gold); color: var(--ink); border: 3px solid var(--line); border-radius: 10px; padding: 4px 16px; font-weight: 800; cursor: pointer; margin-top: 14px; }
-.gearGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.gearGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 6px; }
 .gear { background: var(--panel); border: 3px solid var(--line); border-radius: 12px; padding: 6px 6px 8px; cursor: pointer; text-align: center; display: flex; flex-direction: column; align-items: center; }
-.gear canvas { width: 54px; height: 54px; }
+.gear canvas { width: 46px; height: 46px; }
 .gear b { font-size: 14px; line-height: 1.15; }
 .gear span { font-size: 12px; color: var(--muted); line-height: 1.2; margin-top: 2px; }
 .gear.on { border-color: var(--gold); background: var(--panel-2); }
@@ -115,7 +118,7 @@ table.ctl td:first-child { font-weight: 700; white-space: nowrap; }
   <div class="bar foe"><div class="fill" id="hpBot"></div><span><b id="botName"></b><b id="hpBotText"></b></span></div>
   <div class="btns">
     <button class="hudbtn" id="btn-setup" type="button">Match</button>
-    <button class="hudbtn" id="btn-shop" type="button">Hats</button>
+    <button class="hudbtn" id="btn-shop" type="button">Hats &amp; wings</button>
     <button class="hudbtn" id="btn-keys" type="button">Keys</button>
     <button class="hudbtn" id="btn-help" type="button">Help</button>
   </div>
@@ -133,23 +136,26 @@ table.ctl td:first-child { font-weight: 700; white-space: nowrap; }
   <div class="grid2">
     <div><label for="mode">Mode</label><select id="mode"></select></div>
     <div id="levelRow"><label for="level">Bot difficulty</label><select id="level"></select></div>
+    <div id="stageRow"><label for="startStage">Tournament starts at</label><select id="startStage"></select></div>
     <div><label for="weapon">Weapon</label><select id="weapon"></select></div>
     <div><label for="secondary">Secondary</label><select id="secondary"></select></div>
     <div><label for="pad">Pad</label><select id="pad"></select></div>
     <div><label for="tier">Gear tier</label><select id="tier"></select></div>
     <div><label for="botGear">Bot loadout</label><select id="botGear"></select></div>
   </div>
+  <label class="range" for="speed">Movement speed <b id="speedVal"></b> <input type="range" id="speed" min="60" max="200" step="5"></label>
+  <p>Applies to both players straight away. Slide it until walking feels like the real game, then tell me the number.</p>
   <label class="check" for="infinite"><input type="checkbox" id="infinite"> Unlimited resources</label>
   <label class="check" for="sound"><input type="checkbox" id="sound"> Sound</label>
   <button class="primary" id="restart" type="button">Restart match</button>
 </div>
 
-<div class="modal" id="shop">
+<div class="modal wide" id="shop">
   <button class="close" type="button">Close</button>
-  <h2>Hats and accessories</h2>
+  <h2>Hats and wings</h2>
   <p>Everything is free here. The fight keeps running while this is open, so you can swap mid-round.</p>
+  <h3>Wings</h3><div class="gearGrid" id="accGrid"></div>
   <h3>Hats</h3><div class="gearGrid" id="hatGrid"></div>
-  <h3>Accessories</h3><div class="gearGrid" id="accGrid"></div>
 </div>
 
 <div class="modal" id="keys">
@@ -168,7 +174,7 @@ table.ctl td:first-child { font-weight: 700; white-space: nowrap; }
     <tr><td>Mouse</td><td>Aim. Hold the left button to swing, shoot or eat. Click to place a building.</td></tr>
     <tr><td>1 – 7</td><td>Hotbar: weapon, shield or bow, food, wall, spike, door, pad</td></tr>
     <tr><td>Q · E · Space · R</td><td>Shortcuts for food, secondary, spike and pad</td></tr>
-    <tr><td>B</td><td>Hat shop (the fight keeps running)</td></tr>
+    <tr><td>B</td><td>Hats and wings shop (the fight keeps running)</td></tr>
     <tr><td>P · Enter</td><td>Pause · next round</td></tr>
   </table>
   <p>Spikes hurt only the enemy of whoever placed them, and three around a player leave no way out. Your own doors let you through and block the bot unless one of you is standing in the doorway. A shield cuts damage from the front while it is the held item. After placing a building you switch back to your weapon.</p>

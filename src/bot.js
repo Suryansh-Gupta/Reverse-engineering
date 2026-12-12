@@ -8,13 +8,15 @@
   // hesitate: extra seconds before swinging once in range. actionDelay: seconds between build steps.
   // plan: trap-planner checks per second (0 = never looks for traps). angles: placements tried per check.
   // bait: lays spike pairs in your path. flank: repositions to close a trap. kite: backs off between swings.
+  // double: looks for two-spike closes and positions for them.
+  // pin: seconds between offensive spikes placed against you in melee range (0 = never).
   // predict: how much it leads your movement (0..1). dodge: steers around your spikes this far out.
   TR.DIFFICULTY = {
-    easy:    { label: 'Easy',    reaction: 0.36, aimErr: 0.40, hesitate: [0.25, 0.65], actionDelay: 0.30, plan: 0,  angles: 0,  bait: 0,   flank: false, kite: 0,   predict: 0,   healAt: 28, healTo: 60,  healDelay: 0.7,  strafe: 0,   dodge: 0,  breakout: false },
-    medium:  { label: 'Medium',  reaction: 0.24, aimErr: 0.20, hesitate: [0.10, 0.35], actionDelay: 0.20, plan: 2,  angles: 16, bait: 0.25, flank: false, kite: 0.2, predict: 0.3, healAt: 40, healTo: 75,  healDelay: 0.4,  strafe: 0.4, dodge: 6,  breakout: true },
-    hard:    { label: 'Hard',    reaction: 0.15, aimErr: 0.10, hesitate: [0.03, 0.16], actionDelay: 0.12, plan: 6,  angles: 28, bait: 0.6,  flank: true,  kite: 0.5, predict: 0.7, healAt: 50, healTo: 88,  healDelay: 0.22, strafe: 0.7, dodge: 12, breakout: true },
-    expert:  { label: 'Expert',  reaction: 0.09, aimErr: 0.04, hesitate: [0, 0.06],    actionDelay: 0.07, plan: 12, angles: 40, bait: 0.85, flank: true,  kite: 0.8, predict: 0.9, healAt: 56, healTo: 96,  healDelay: 0.1,  strafe: 0.9, dodge: 16, breakout: true },
-    extreme: { label: 'Extreme', reaction: 0.03, aimErr: 0,    hesitate: [0, 0],       actionDelay: 0.034, plan: 30, angles: 60, bait: 1,    flank: true,  kite: 1,   predict: 1,   healAt: 60, healTo: 100, healDelay: 0.03, strafe: 1,   dodge: 20, breakout: true }
+    easy:    { label: 'Easy', double: false, pin: 0,    reaction: 0.36, aimErr: 0.40, hesitate: [0.25, 0.65], actionDelay: 0.30, plan: 0,  angles: 0,  bait: 0,   flank: false, kite: 0,   predict: 0,   healAt: 28, healTo: 60,  healDelay: 0.7,  strafe: 0,   dodge: 0,  breakout: false },
+    medium:  { label: 'Medium', double: false, pin: 0,  reaction: 0.24, aimErr: 0.20, hesitate: [0.10, 0.35], actionDelay: 0.20, plan: 2,  angles: 16, bait: 0.25, flank: false, kite: 0.2, predict: 0.3, healAt: 40, healTo: 75,  healDelay: 0.4,  strafe: 0.4, dodge: 6,  breakout: true },
+    hard:    { label: 'Hard', double: false, pin: 1.5,    reaction: 0.15, aimErr: 0.10, hesitate: [0.03, 0.16], actionDelay: 0.12, plan: 6,  angles: 28, bait: 0.6,  flank: true,  kite: 0.5, predict: 0.7, healAt: 50, healTo: 88,  healDelay: 0.22, strafe: 0.7, dodge: 12, breakout: true },
+    expert:  { label: 'Expert', double: true, pin: 0.8,  reaction: 0.09, aimErr: 0.04, hesitate: [0, 0.06],    actionDelay: 0.07, plan: 12, angles: 40, bait: 0.85, flank: true,  kite: 0.8, predict: 0.9, healAt: 56, healTo: 96,  healDelay: 0.1,  strafe: 0.9, dodge: 16, breakout: true },
+    extreme: { label: 'Extreme', double: true, pin: 0.4, reaction: 0.03, aimErr: 0,    hesitate: [0, 0],       actionDelay: 0.034, plan: 30, angles: 60, bait: 1,    flank: true,  kite: 1,   predict: 1,   healAt: 60, healTo: 100, healDelay: 0.03, strafe: 1,   dodge: 20, breakout: true }
   };
   TR.LEVELS = ['easy', 'medium', 'hard', 'expert', 'extreme'];
 
@@ -34,9 +36,9 @@
     this.hesT = -1;
     this.healing = false; this.healWait = 0;
     this.queue = [];        // pending build actions: { angle, t }
-    this.planT = 0; this.baitT = 1.5; this.selfT = 0; this.padT = 2;
+    this.planT = 0; this.baitT = 1.5; this.selfT = 0; this.padT = 2; this.pinT = 1;
     this.trappedSelf = false; this.foeTrapped = false;
-    this.flankTarget = null;
+    this.flankTarget = null; this.sandwich = null; this.combo = null;
     this.technique = '';    // last technique started, for the HUD and the post-fight summary
     this.log = [];
   }
@@ -126,23 +128,36 @@
     }
 
     // --- trap planner: is there a spike I can place right now that encloses the opponent? ---
-    this.planT -= dt;
+    this.planT -= dt; this.pinT -= dt;
+    this.closeT = (this.closeT || 0) - dt;
+    if (this.combo || this.closeT > 0) this.planT = 0; // mid-combo: look for the closing spike every tick
+    // plan against where they will be when the spike actually lands, not where they were seen
+    var tExec = d.actionDelay + 2 * dt, pl = d.predict * (d.reaction + tExec);
+    var pex = o.x + o.vx * pl, pey = o.y + o.vy * pl;
     if (canBuild && d.plan > 0 && this.planT <= 0) {
       this.planT = 1 / d.plan;
       var R = c.spikeRadius;
       if (dist < me.r + R + c.placeGap + R + foe.r + 60) {
-        var base = sim.freedom(ex, ey, foe.r, null, 1 - this.i);
+        var base = sim.freedom(pex, pey, foe.r, null, 1 - this.i);
         this.foeTrapped = !base.escaped;
         if (base.escaped) {
-          var bestA = null, bestCells = Infinity;
+          var bestA = null, bestCells = Infinity, pinA = null, pinScore = Infinity, cands = [];
+          var touch = foe.r + R + c.spikeContactMargin - 2, ovx = o.vx, ovy = o.vy;
           for (var k = 0; k < d.angles; k++) {
             var a = toFoe + (k / d.angles) * Math.PI * 2;
             var pos = sim.placement(me, 'spike', a);
             if (!pos) continue;
-            var pd = Math.hypot(pos.x - ex, pos.y - ey);
+            var pd = Math.hypot(pos.x - pex, pos.y - pey);
             if (pd < foe.r + R - c.placeOverlapTolerance) continue;
-            var f = sim.freedom(ex, ey, foe.r, pos, 1 - this.i);
+            if (pd <= foe.r + R + 34) cands.push({ a: a, pos: pos });
+            var f = sim.freedom(pex, pey, foe.r, pos, 1 - this.i);
             if (!f.escaped && f.cells < bestCells) { bestCells = f.cells; bestA = a; }
+            if (f.escaped && pd <= touch) {
+              // a spike that touches them now; better if it also sits in the way they are moving
+              var ahead = (pos.x - pex) * ovx + (pos.y - pey) * ovy > 0 ? 0.6 : 1;
+              var sc = f.cells * ahead;
+              if (sc < pinScore) { pinScore = sc; pinA = a; }
+            }
           }
           if (bestA !== null) {
             this._note('trap closed');
@@ -151,8 +166,74 @@
             out.aim = bestA; out.select = 'spike';
             return out;
           }
+          // two-spike close: a pair I can place from where I stand that, with what is already
+          // behind them (a spike, a wall, the arena edge), leaves no way out
+          if (d.double && me.count.spike <= me.spike.max - 2 && cands.length > 1) {
+            var bp = null, bpCells = Infinity, minSep = 2 * R - 1;
+            for (var i1 = 0; i1 < cands.length; i1++) for (var i2 = i1 + 1; i2 < cands.length; i2++) {
+              var c1 = cands[i1], c2 = cands[i2];
+              if (Math.hypot(c1.pos.x - c2.pos.x, c1.pos.y - c2.pos.y) < minSep) continue;
+              var f2 = sim.freedom(pex, pey, foe.r, [c1.pos, c2.pos], 1 - this.i);
+              if (!f2.escaped && f2.cells < bpCells) { bpCells = f2.cells; bp = [c1.a, c2.a]; }
+            }
+            if (bp) {
+              this._note('two-spike close');
+              this.queue.push({ angle: bp[0], t: d.actionDelay });
+              this.closeT = 0.45; // the second spike is re-planned from live positions
+              this.flankTarget = null;
+              out.aim = bp[0]; out.select = 'spike';
+              return out;
+            }
+          }
+          if (pinA !== null && d.pin > 0 && this.pinT <= 0 && me.count.spike <= me.spike.max - 5) { // keep spikes back for closes
+            this.pinT = d.pin * (0.8 + this.rand() * 0.5);
+            this._note('spike against you');
+            this.queue.push({ angle: pinA, t: d.actionDelay, move: { x: -dy / dist * this.strafeDir, y: dx / dist * this.strafeDir } });
+            out.aim = pinA; out.select = 'spike';
+            return out;
+          }
         }
       } else this.foeTrapped = false;
+    }
+
+    // --- bait triple, part 2: loop back beside the opponent so the closing spike is in reach ---
+    if (this.combo) {
+      this.combo.t -= dt;
+      if (this.combo.t <= 0 || this.foeTrapped) this.combo = null;
+      else {
+        var ctx2 = this.combo.T.x - me.x, cty = this.combo.T.y - me.y, ctl = Math.hypot(ctx2, cty);
+        if (ctl > 6) { out.mx = ctx2 / ctl; out.my = cty / ctl; }
+        out.select = ctl < 30 ? 'spike' : 'weapon';
+        out.aim = toFoe;
+        return out;
+      }
+    }
+
+    // --- bait triple, part 1: opponent is chasing close behind. Wall off my own path with two spikes,
+    //     step aside, and let their momentum carry them into it ---
+    var chase = -(o.vx * dx + o.vy * dy) / dist;
+    if (canBuild && d.double && this.baitT <= 0 && me.count.spike <= me.spike.max - 3 &&
+        dist > 78 && dist < 150 && chase > sim.moveSpeed(foe) * 0.55) {
+      var away = toFoe + Math.PI, ring = me.r + c.spikeRadius + c.placeGap;
+      var hA = Math.asin(Math.min(1, (c.spikeRadius + 0.6) / ring));
+      if (sim.placement(me, 'spike', away - hA) && sim.placement(me, 'spike', away + hA)) {
+        var axx = Math.cos(away), ayy = Math.sin(away), nest = ring * Math.cos(hA) - Math.sqrt(Math.pow(foe.r + c.spikeRadius, 2) - Math.pow(c.spikeRadius, 2));
+        var s3 = nest - (foe.r + c.spikeRadius);           // where the closing spike goes, along my escape axis
+        var best3 = null;
+        for (var sd = -1; sd <= 1; sd += 2) {              // stand diagonally behind the nest, on whichever side is open
+          var tx3 = me.x + axx * (s3 + ring * 0.5) - ayy * sd * ring * 0.866, ty3 = me.y + ayy * (s3 + ring * 0.5) + axx * sd * ring * 0.866;
+          if (tx3 > me.r && ty3 > me.r && tx3 < c.arenaSize - me.r && ty3 < c.arenaSize - me.r && (sd === this.strafeDir || !best3)) best3 = { x: tx3, y: ty3 };
+        }
+        if (best3) {
+          this.baitT = 1.6 + this.rand() * 1.2;
+          this._note('bait triple');
+          this.queue.push({ angle: away - hA, t: d.actionDelay });
+          this.queue.push({ angle: away + hA, t: 0 });
+          this.combo = { T: best3, t: 1.1 };
+          out.aim = away - hA; out.select = 'spike';
+          return out;
+        }
+      }
     }
 
     // --- heal ---
@@ -231,6 +312,23 @@
       }
     }
 
+    // --- sandwich: keep the opponent between me and something solid, so a two-spike close is on ---
+    if (canBuild && d.double && !this.flankTarget && !this.foeTrapped && dist < 300) {
+      var ax = 0, ay = 0, bestD = 150, A2 = c.arenaSize;
+      for (var qi = 0; qi < sim.buildings.length; qi++) {
+        var qb = sim.buildings[qi];
+        if (!sim.solidFor(qb, 1 - this.i)) continue;
+        var qd = Math.hypot(qb.x - ex, qb.y - ey) - qb.r;
+        if (qd < bestD) { bestD = qd; ax = qb.x; ay = qb.y; }
+      }
+      if (ex < bestD) { bestD = ex; ax = -40; ay = ey; } if (A2 - ex < bestD) { bestD = A2 - ex; ax = A2 + 40; ay = ey; }
+      if (ey < bestD) { bestD = ey; ax = ex; ay = -40; } if (A2 - ey < bestD) { bestD = A2 - ey; ax = ex; ay = A2 + 40; }
+      if (bestD < 150) {
+        var ux = ex - ax, uy = ey - ay, ul = Math.hypot(ux, uy) || 1;
+        this.sandwich = { x: ex + ux / ul * (foe.r + me.r + 6), y: ey + uy / ul * (foe.r + me.r + 6) };
+      } else this.sandwich = null;
+    } else this.sandwich = null;
+
     // --- movement and melee ---
     var w = me.weapon;
     var hitDist = me.r + w.range + c.meleeReachBonus + foe.r;       // centre distance at which my swing lands
@@ -243,6 +341,9 @@
       var tx = this.flankTarget.x - me.x, ty = this.flankTarget.y - me.y, tl = Math.hypot(tx, ty);
       if (tl > 4) { mvx = tx / tl; mvy = ty / tl; }
       if (this.technique !== 'flanking to close') this._note('flanking to close');
+    } else if (this.sandwich && Math.hypot(this.sandwich.x - me.x, this.sandwich.y - me.y) > 14) {
+      var wx = this.sandwich.x - me.x, wy = this.sandwich.y - me.y, wl = Math.hypot(wx, wy);
+      mvx = wx / wl; mvy = wy / wl;
     } else if (!canSwing) {
       // traps-only drill: hover just outside reach and circle, so the opponent has to commit
       var want = foeHit + 40;
@@ -252,7 +353,7 @@
       var ready = me.cd.weapon;
       var gap = dist - (hitDist - 6);
       var timeToClose = Math.max(0, gap) / sp;
-      if (d.kite > 0 && ready > timeToClose + 0.12 && this.rand() < 0.5 + d.kite * 0.5) {
+      if (d.kite > 0 && w.reload >= 0.45 && ready > timeToClose + 0.12 && this.rand() < 0.5 + d.kite * 0.5) {
         // weapon not ready: stay outside their reach and circle
         var standoff = Math.max(hitDist, foeHit) + 22 * d.kite;
         var rad = dist < standoff ? -1 : dist > standoff + 30 ? 0.6 : 0;
@@ -274,7 +375,7 @@
       if (me.item === 'secondary' && me.cd.secondary <= 0) { out.use = true; if (this.technique !== 'bow at range') this._note('bow at range'); }
       return this._steer(out, me, d.dodge);
     }
-    if (canSwing && me.secondaryType === 'shield' && d.kite >= 0.5 && me.cd.weapon > 0.22 && dist < foeHit + 36 && !this.flankTarget) {
+    if (canSwing && me.secondaryType === 'shield' && d.kite >= 0.5 && w.reload >= 0.45 && me.cd.weapon > 0.22 && dist < foeHit + 36 && !this.flankTarget) {
       // weapon is reloading and they can reach me: face them with the shield up
       out.select = 'secondary'; out.aim = toFoe;
       if (this.technique !== 'shield between swings') this._note('shield between swings');
@@ -302,6 +403,7 @@
     for (var i = 0; i < sim.buildings.length; i++) {
       var b = sim.buildings[i];
       if ((b.kind !== 'spike' && b.kind !== 'trap') || b.owner === this.i) continue;
+      if (sim.time - b.born < this.d.reaction) continue; // has not registered it yet
       var dx = me.x - b.x, dy = me.y - b.y, d = Math.hypot(dx, dy) || 1;
       var clear = b.kind === 'trap' ? d - b.r : d - (me.r + b.r + c.spikeContactMargin);
       if (clear < margin * 2.5) {

@@ -472,9 +472,9 @@
 
   // How much room player `idx` (radius r) would have at (x, y). Flood-fills a local grid; `escaped`
   // is true when the fill reaches the edge of the window, i.e. the player is not enclosed.
-  // `extra` is an optional hypothetical solid building {x, y, r}.
+  // `extra` is an optional hypothetical solid building {x, y, r}, or an array of them.
   Sim.prototype.freedom = function (x, y, r, extra, idx) {
-    var STEP = 12, HALF = 13, N = HALF * 2 + 1, c = this.cfg;
+    var STEP = 6, HALF = 26, N = HALF * 2 + 1, c = this.cfg;
     var near = [], i;
     var span = HALF * STEP + 90;
     for (i = 0; i < this.buildings.length; i++) {
@@ -482,7 +482,7 @@
       if (!this.solidFor(b, idx)) continue;
       if (Math.abs(b.x - x) < span && Math.abs(b.y - y) < span) near.push(b);
     }
-    if (extra) near.push(extra);
+    if (extra) { if (Array.isArray(extra)) for (i = 0; i < extra.length; i++) near.push(extra[i]); else near.push(extra); }
     var A = c.arenaSize, slack = 3;
     function free(px, py) {
       if (px < r - slack || py < r - slack || px > A - r + slack || py > A - r + slack) return false;
@@ -492,18 +492,39 @@
       }
       return true;
     }
-    var seen = new Uint8Array(N * N), stack = [], cells = 0, escaped = false;
-    var seeds = [[HALF, HALF], [HALF + 1, HALF], [HALF - 1, HALF], [HALF, HALF + 1], [HALF, HALF - 1]];
-    for (i = 0; i < seeds.length; i++) {
-      var gx = seeds[i][0], gy = seeds[i][1];
-      if (free(x + (gx - HALF) * STEP, y + (gy - HALF) * STEP)) { seen[gy * N + gx] = 1; stack.push(gx, gy); break; }
+    // A building that overlaps the player slightly would be resolved by collision, so test from
+    // where the player would be pushed to, not from a grid cell that may be an isolated sliver.
+    for (var it = 0; it < 8; it++) {
+      var moved = false;
+      for (var m = 0; m < near.length; m++) {
+        var nb = near[m], ex = x - nb.x, ey = y - nb.y, need = nb.r + r - slack + 0.5, el = Math.sqrt(ex * ex + ey * ey);
+        if (el < need) { if (el < 0.01) { ex = 1; ey = 0; el = 1; } x = nb.x + ex / el * need; y = nb.y + ey / el * need; moved = true; }
+      }
+      x = Math.max(r, Math.min(A - r, x)); y = Math.max(r, Math.min(A - r, y));
+      if (!moved) break;
     }
+    var seen = new Uint8Array(N * N), stack = [], cells = 0, escaped = false;
+    // Start from the free cell nearest the centre. The centre itself can be blocked when a building
+    // overlaps the player slightly; collision would push them to the nearest open spot.
+    var found = false;
+    for (var ring = 0; ring <= 1 && !found; ring++) {
+      var bestD = Infinity, bgx = 0, bgy = 0;
+      for (var oy = -ring; oy <= ring; oy++) for (var ox = -ring; ox <= ring; ox++) {
+        if (Math.max(Math.abs(ox), Math.abs(oy)) !== ring) continue;
+        var dd = ox * ox + oy * oy;
+        if (dd < bestD && free(x + ox * STEP, y + oy * STEP)) { bestD = dd; bgx = HALF + ox; bgy = HALF + oy; found = true; }
+      }
+      if (found) { seen[bgy * N + bgx] = 1; stack.push(bgx, bgy); }
+    }
+    // nowhere to stand at all: the layout is not one the player can be in, so it is not a trap
+    if (!found) return { escaped: true, cells: 0, blocked: true };
     while (stack.length) {
       var cy = stack.pop(), cx = stack.pop();
       cells++;
       if (cx === 0 || cy === 0 || cx === N - 1 || cy === N - 1) { escaped = true; break; }
-      for (var d = 0; d < 4; d++) {
-        var nx = cx + (d === 0 ? 1 : d === 1 ? -1 : 0), ny = cy + (d === 2 ? 1 : d === 3 ? -1 : 0);
+      for (var d = 0; d < 9; d++) {
+        if (d === 4) continue;
+        var nx = cx + d % 3 - 1, ny = cy + ((d / 3) | 0) - 1;
         var id = ny * N + nx;
         if (seen[id]) continue;
         seen[id] = 1;

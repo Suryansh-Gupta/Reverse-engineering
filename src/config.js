@@ -12,7 +12,7 @@
     playerHp: 100,           // WIKI
     playerRadius: 30,        // GUESS
     baseSpeed: 350,          // WIKI: tamer speed in the wiki's own units
-    speedScale: 0.8,         // GUESS: wiki speed units -> px per second
+    speedScale: 1.15,        // GUESS: wiki speed units -> px per second
     moveAccel: 14,           // GUESS: how quickly movement reaches full speed
 
     meleeArcDeg: 110,        // GUESS: total width of a swing

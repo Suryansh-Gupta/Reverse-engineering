@@ -20,10 +20,10 @@
     chaser: 'Drill: chaser dummy',
     still: 'Drill: standing dummy'
   };
-  var DEFAULTS = { mode: 'tournament', level: 'medium', weapon: 'sword', secondary: 'shield', pad: 'boost', tier: 'sapphire',
-    hat: 'none', acc: 'none', botGear: 'mirror', infinite: true, sound: true };
-  var settings = Object.assign({}, DEFAULTS, load('arena-settings-v3', {}));
-  function saveSettings() { store('arena-settings-v3', settings); }
+  var DEFAULTS = { mode: 'tournament', level: 'hard', startStage: 'easy', speed: 100, weapon: 'daggers', secondary: 'shield', pad: 'boost', tier: 'sapphire',
+    hat: 'none', acc: 'dark', botGear: 'mirror', infinite: true, sound: true };
+  var settings = Object.assign({}, DEFAULTS, load('arena-settings-v4', {}));
+  function saveSettings() { store('arena-settings-v4', settings); }
 
   // Default keys. Two keys per action; change them under Settings.
   var ACTIONS = [
@@ -67,7 +67,7 @@
   // ---------- match state ----------
   var sim, bot, seed = 1, floaters = [], shake = 0, startAt = 0, restartAt = 0, paused = false;
   var score = [0, 0];                      // free duel / drill running score
-  var tour = { stage: 0, wins: 0, losses: 0, state: 'playing' }; // state: playing | won | out
+  var tour = { stage: Math.max(0, TR.LEVELS.indexOf(settings.startStage)), wins: 0, losses: 0, state: 'playing' }; // state: playing | won | out
   var ROUNDS_TO_WIN = 2;
   var held = {}, mouse = { x: 0, y: 0, down: false }, pendingSelect = null;
 
@@ -87,13 +87,13 @@
 
   function newRound() {
     var me = { weapon: settings.weapon, tier: settings.tier, secondary: settings.secondary, pad: settings.pad, hat: settings.hat, acc: settings.acc, infinite: settings.infinite };
-    sim = new TR.Sim({ loadouts: [me, botLoadout()] });
+    sim = new TR.Sim({ loadouts: [me, botLoadout()], config: { speedScale: TR.CONFIG.speedScale * settings.speed / 100 } });
     bot = new TR.Bot(sim, 1, { level: currentLevel(), mode: botMode(), seed: seed++ });
     floaters = []; restartAt = 0; startAt = performance.now() + 1600;
     $('banner').classList.remove('open');
     buildHotbar(); updateHud(true); renderBracket();
   }
-  function resetTournament() { tour = { stage: 0, wins: 0, losses: 0, state: 'playing' }; }
+  function resetTournament() { tour = { stage: Math.max(0, TR.LEVELS.indexOf(settings.startStage)), wins: 0, losses: 0, state: 'playing' }; }
   function fullRestart() { score = [0, 0]; resetTournament(); newRound(); }
 
   // ---------- hotbar ----------
@@ -284,19 +284,22 @@
   }
   fill('mode', Object.keys(MODES).map(function (m) { return [m, MODES[m]]; }), settings.mode);
   fill('level', TR.LEVELS.map(function (l) { return [l, TR.DIFFICULTY[l].label]; }), settings.level);
+  fill('startStage', TR.LEVELS.map(function (l) { return [l, TR.DIFFICULTY[l].label]; }), settings.startStage);
   fill('weapon', TR.WEAPON_TYPES.map(function (w) { return [w, cap(w)]; }), settings.weapon);
   fill('secondary', [['shield', 'Shield'], ['bow', 'Bow'], ['none', 'None']], settings.secondary);
   fill('pad', [['boost', 'Boost pad'], ['trap', 'Bear trap'], ['heal', 'Heal pad']], settings.pad);
   fill('tier', TR.TIERS.map(function (t) { return [t, cap(t)]; }), settings.tier);
   fill('botGear', [['mirror', 'Same as mine'], ['random', 'Random each round'], ['plain', 'My weapons, no hat']], settings.botGear);
   $('infinite').checked = settings.infinite; $('sound').checked = settings.sound;
-  ['mode', 'level', 'weapon', 'secondary', 'pad', 'tier', 'botGear'].forEach(function (id) {
+  ['mode', 'level', 'startStage', 'weapon', 'secondary', 'pad', 'tier', 'botGear'].forEach(function (id) {
     $(id).addEventListener('change', function () { settings[id] = $(id).value; saveSettings(); syncSetup(); fullRestart(); });
   });
   $('infinite').addEventListener('change', function () { settings.infinite = $('infinite').checked; saveSettings(); fullRestart(); });
   $('sound').addEventListener('change', function () { settings.sound = $('sound').checked; saveSettings(); });
   $('restart').addEventListener('click', function () { fullRestart(); closeModals(); });
-  function syncSetup() { $('levelRow').style.display = settings.mode === 'tournament' ? 'none' : ''; }
+  function syncSetup() { $('levelRow').style.display = settings.mode === 'tournament' ? 'none' : ''; $('stageRow').style.display = settings.mode === 'tournament' ? '' : 'none'; }
+  $('speed').value = settings.speed; $('speedVal').textContent = settings.speed + '%';
+  $('speed').addEventListener('input', function () { settings.speed = +$('speed').value; $('speedVal').textContent = settings.speed + '%'; saveSettings(); sim.cfg.speedScale = TR.CONFIG.speedScale * settings.speed / 100; });
   syncSetup();
 
   function renderShop() {
