@@ -257,12 +257,44 @@
       }
     }
 
+    // --- boost triple: a boost pad under them, pointed at my spikes or the arena edge. It throws them
+    //     into the solid, I ride the same pad in behind them and close with spikes on arrival ---
+    if (canBuildPad && canBuild && d.double && me.padType === 'boost' && this.padT <= 0 && !foe.mod.boostImmune &&
+        me.count.spike <= me.spike.max - 2) {
+      var padReach = me.r + c.padRadius + c.placeGap;
+      if (Math.abs(dist - padReach) < c.padRadius - 6) {
+        var carry = c.boostImpulse / c.boostDecay, bestT = null, bestOff = 0.3, A3 = c.arenaSize;
+        for (var zi = 0; zi < sim.buildings.length; zi++) {
+          var zb = sim.buildings[zi];
+          if (zb.owner !== this.i || zb.kind !== 'spike') continue;
+          var zd = Math.hypot(zb.x - ex, zb.y - ey);
+          if (zd < 90 || zd > carry + 40) continue;
+          var off = Math.abs(angDiff(Math.atan2(zb.y - ey, zb.x - ex), toFoe));
+          if (off < bestOff) { bestOff = off; bestT = Math.atan2(zb.y - ey, zb.x - ex); }
+        }
+        if (bestT === null) {
+          // no spike lined up: the palisade behind them works as the back of the trap
+          var hx = ex + Math.cos(toFoe) * carry, hy = ey + Math.sin(toFoe) * carry;
+          if (hx < 20 || hy < 20 || hx > A3 - 20 || hy > A3 - 20) bestT = toFoe;
+        }
+        if (bestT !== null && sim.placement(me, 'pad', toFoe)) {
+          this.padT = 2 + this.rand() * 1.5;
+          this._note('boost triple');
+          this.queue.push({ select: 'pad', angle: toFoe, t: d.actionDelay, move: { x: dx / dist, y: dy / dist } });
+          this.closeT = 1.3;
+          out.aim = toFoe; out.select = 'pad';
+          return out;
+        }
+      }
+    }
+
     // --- pads: boost after a retreating opponent, or drop a bear trap in a chaser's path ---
     var closingP = -(o.vx * dx + o.vy * dy) / dist;
     if (canBuildPad && d.plan > 0 && this.padT <= 0) {
       if (me.padType === 'boost' && d.flank && canSwing && dist > 190 && dist < 520 && (o.item === 'food' || closingP < -sim.moveSpeed(foe) * 0.5)) {
         this.padT = 2.5 + this.rand() * 2;
         this._note('boost pad chase');
+        this.closeT = 1.3; // arriving fast: look for a close every tick
         this.queue.push({ select: 'pad', angle: toFoe, t: d.actionDelay, move: { x: dx / dist, y: dy / dist } });
       } else if (me.padType === 'trap' && dist > 140 && dist < 260 && closingP > sim.moveSpeed(foe) * 0.45) {
         this.padT = 3 + this.rand() * 3;

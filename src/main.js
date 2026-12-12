@@ -33,11 +33,11 @@
   ];
   var DEFAULT_KEYS = {
     up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
-    weapon: ['Digit1', ''], secondary: ['Digit2', 'KeyE'], food: ['Digit3', 'KeyQ'], wall: ['Digit4', ''], spike: ['Digit5', 'Space'],
-    door: ['Digit6', ''], pad: ['Digit7', 'KeyR'], shop: ['KeyB', ''], pause: ['KeyP', '']
+    weapon: ['Space', 'Digit1'], secondary: ['Digit2', 'KeyE'], food: ['KeyQ', 'Digit3'], wall: ['KeyH', 'Digit4'], spike: ['KeyV', 'Digit5'],
+    door: ['KeyU', 'Digit6'], pad: ['AltLeft', 'Digit7'], shop: ['KeyB', ''], pause: ['KeyP', '']
   };
   var keysFor = JSON.parse(JSON.stringify(DEFAULT_KEYS));
-  (function () { var k = load('arena-keys-v3', null); if (k) for (var a in keysFor) if (Array.isArray(k[a])) keysFor[a] = [k[a][0] || '', k[a][1] || '']; })();
+  (function () { var k = load('arena-keys-v4', null); if (k) for (var a in keysFor) if (Array.isArray(k[a])) keysFor[a] = [k[a][0] || '', k[a][1] || '']; })();
   var actionOf = {};
   function rebuildKeyMap() { actionOf = {}; for (var a in keysFor) keysFor[a].forEach(function (c) { if (c) actionOf[c] = a; }); }
   rebuildKeyMap();
@@ -65,7 +65,7 @@
   }
 
   // ---------- match state ----------
-  var sim, bot, seed = 1, floaters = [], shake = 0, startAt = 0, restartAt = 0, paused = false;
+  var sim, bot, seed = 1, floaters = [], shake = 0, hitFlash = 0, startAt = 0, restartAt = 0, paused = false;
   var score = [0, 0];                      // free duel / drill running score
   var tour = { stage: Math.max(0, TR.LEVELS.indexOf(settings.startStage)), wins: 0, losses: 0, state: 'playing' }; // state: playing | won | out
   var ROUNDS_TO_WIN = 2;
@@ -200,7 +200,7 @@
       var e = sim.events[i];
       if (e.type === 'hurt') {
         floaters.push({ x: e.x + (Math.random() - 0.5) * 26, y: e.y - 38, text: (e.blocked ? 'Blocked -' : '-') + (Math.round(e.amount * 10) / 10), color: e.who === 0 ? '#ff5a5a' : '#ffffff', t: 0.8 });
-        if (e.who === 0) shake = Math.min(11, shake + (e.source === 'spike' ? 2.5 : 7));
+        if (e.who === 0 && e.amount > 0) { shake = Math.min(26, shake + (e.source === 'spike' ? 7 : 15)); hitFlash = Math.min(0.55, hitFlash + (e.source === 'spike' ? 0.18 : 0.35)); }
         beep(e.source === 'spike' ? 240 : 150, 0.07, 'square', 0.04, 0.6);
       } else if (e.type === 'eat' && e.amount > 0) {
         floaters.push({ x: e.x, y: e.y - 38, text: '+' + Math.round(e.amount), color: '#7dff9a', t: 0.8 });
@@ -226,7 +226,7 @@
         var code = (e.code === 'Backspace' || e.code === 'Delete') ? '' : e.code;
         if (code) for (var a in keysFor) keysFor[a] = keysFor[a].map(function (c) { return c === code ? '' : c; });
         keysFor[rebinding.action][rebinding.index] = code;
-        store('arena-keys-v3', keysFor); rebuildKeyMap();
+        store('arena-keys-v4', keysFor); rebuildKeyMap();
       }
       rebinding = null; renderKeys(); buildHotbar(); updateHud(true);
       return;
@@ -336,7 +336,7 @@
       t.appendChild(tr);
     });
   }
-  $('keysReset').addEventListener('click', function () { keysFor = JSON.parse(JSON.stringify(DEFAULT_KEYS)); store('arena-keys-v3', keysFor); rebuildKeyMap(); renderKeys(); buildHotbar(); updateHud(true); });
+  $('keysReset').addEventListener('click', function () { keysFor = JSON.parse(JSON.stringify(DEFAULT_KEYS)); store('arena-keys-v4', keysFor); rebuildKeyMap(); renderKeys(); buildHotbar(); updateHud(true); });
 
   // ---------- drawing ----------
   var W = 0, H = 0, DPR = 1, zoom = 1;
@@ -349,11 +349,19 @@
   window.addEventListener('resize', resize);
   resize();
 
+  var pendingFlash = null;
   function draw(dtReal) {
     var me = sim.players[0], c = sim.cfg, i;
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    shake = Math.max(0, shake - dtReal * 40);
+    shake = shake * Math.exp(-dtReal * 9); if (shake < 0.3) shake = 0;
+    if (hitFlash > 0) {
+      // red flash at the screen edges when you take damage
+      hitFlash = Math.max(0, hitFlash - dtReal * 1.6);
+      var vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.7);
+      vg.addColorStop(0, 'rgba(255,40,40,0)'); vg.addColorStop(1, 'rgba(255,40,40,' + hitFlash.toFixed(3) + ')');
+      pendingFlash = vg;
+    } else pendingFlash = null;
     ctx.translate(W / 2 + (Math.random() - 0.5) * shake, H / 2 + (Math.random() - 0.5) * shake);
     ctx.scale(zoom, zoom); ctx.translate(-me.x, -me.y);
     Art.ground(ctx, c.arenaSize);
@@ -417,6 +425,7 @@
       ctx.beginPath(); ctx.arc(mouse.x, mouse.y, 15, -Math.PI / 2, -Math.PI / 2 + 6.2832 * (1 - cd));
       ctx.lineWidth = 5; ctx.strokeStyle = Art.INK; ctx.stroke(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#ffffff'; ctx.stroke();
     }
+    if (pendingFlash) { ctx.fillStyle = pendingFlash; ctx.fillRect(0, 0, W, H); }
   }
 
   // ---------- loop ----------
