@@ -13,12 +13,12 @@
     still: 'Drill: standing dummy'
   };
 
-  var settings = { mode: 'duel', level: 'medium', weapon: 'sword', tier: 'sapphire', botWeapon: 'same', infinite: false };
+  var settings = { mode: 'duel', level: 'medium', weapon: 'sword', tier: 'sapphire', botWeapon: 'same', infinite: true };
   try {
-    var saved = JSON.parse(localStorage.getItem('arena-trainer-settings') || 'null');
+    var saved = JSON.parse(localStorage.getItem('arena-trainer-settings-v2') || 'null');
     if (saved) for (var k in settings) if (saved[k] !== undefined) settings[k] = saved[k];
   } catch (e) { /* storage unavailable: defaults are fine */ }
-  function save() { try { localStorage.setItem('arena-trainer-settings', JSON.stringify(settings)); } catch (e) { /* ignore */ } }
+  function save() { try { localStorage.setItem('arena-trainer-settings-v2', JSON.stringify(settings)); } catch (e) { /* ignore */ } }
 
   function fillSelect(el, entries, value) {
     el.innerHTML = '';
