@@ -35,11 +35,11 @@
   ];
   var DEFAULT_KEYS = {
     up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
-    weapon: ['Space', 'Digit1'], secondary: ['ControlLeft', 'Digit2'], food: ['KeyQ', 'Digit3'], wall: ['Digit4', ''], spike: ['KeyV', 'Digit5'],
+    weapon: ['Space', 'Digit1'], secondary: ['AltRight', 'Digit2'], food: ['KeyQ', 'Digit3'], wall: ['Digit4', ''], spike: ['KeyV', 'Digit5'],
     door: ['KeyH', 'Digit6'], pad: ['KeyF', 'Digit7'], shop: ['KeyC', 'KeyB'], pause: ['KeyP', ''], auto: ['KeyE', '']
   };
   var keysFor = JSON.parse(JSON.stringify(DEFAULT_KEYS));
-  (function () { var k = load('arena-keys-v7', null); if (k) for (var a in keysFor) if (Array.isArray(k[a])) keysFor[a] = [k[a][0] || '', k[a][1] || '']; })();
+  (function () { var k = load('arena-keys-v8', null); if (k) for (var a in keysFor) if (Array.isArray(k[a])) keysFor[a] = [k[a][0] || '', k[a][1] || '']; })();
   var actionOf = {};
   function rebuildKeyMap() { actionOf = {}; for (var a in keysFor) keysFor[a].forEach(function (c) { if (c) actionOf[c] = a; }); }
   rebuildKeyMap();
@@ -47,7 +47,7 @@
     if (!code) return '—';
     return code.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Arrow/, '').replace(/^Numpad/, 'Num ')
       .replace('ShiftLeft', 'L Shift').replace('ShiftRight', 'R Shift').replace('ControlLeft', 'L Ctrl').replace('ControlRight', 'R Ctrl')
-      .replace('AltLeft', 'L Alt').replace('AltRight', 'R Alt').replace('Backquote', '`').replace('Minus', '-').replace('Equal', '=')
+      .replace('AltLeft', 'L Opt').replace('AltRight', 'R Opt').replace('Backquote', '`').replace('Minus', '-').replace('Equal', '=')
       .replace('BracketLeft', '[').replace('BracketRight', ']').replace('Semicolon', ';').replace('Quote', "'").replace('Comma', ',')
       .replace('Period', '.').replace('Slash', '/').replace('Backslash', '\\');
   }
@@ -230,7 +230,7 @@
         var code = (e.code === 'Backspace' || e.code === 'Delete') ? '' : e.code;
         if (code) for (var a in keysFor) keysFor[a] = keysFor[a].map(function (c) { return c === code ? '' : c; });
         keysFor[rebinding.action][rebinding.index] = code;
-        store('arena-keys-v7', keysFor); rebuildKeyMap();
+        store('arena-keys-v8', keysFor); rebuildKeyMap();
       }
       rebinding = null; renderKeys(); buildHotbar(); updateHud(true);
       return;
@@ -395,11 +395,11 @@
       keysFor[m[0]][0] = code;
       (m[1] ? sure : guess).push(keyName(code) + ' = ' + m[0]);
     });
-    store('arena-keys-v7', keysFor); rebuildKeyMap(); renderKeys(); buildHotbar(); updateHud(true);
+    store('arena-keys-v8', keysFor); rebuildKeyMap(); renderKeys(); buildHotbar(); updateHud(true);
     return 'Set: ' + sure.join(', ') + (guess.length ? '. Guessed (check these): ' + guess.join(', ') : '') + (skipped.length ? '. Not used here: ' + skipped.join(', ') : '') + '.';
   }
   $('keyImportBtn').addEventListener('click', function () { $('keyImportMsg').textContent = importKeys($('keyImport').value); });
-  $('keysReset').addEventListener('click', function () { keysFor = JSON.parse(JSON.stringify(DEFAULT_KEYS)); store('arena-keys-v7', keysFor); rebuildKeyMap(); renderKeys(); buildHotbar(); updateHud(true); });
+  $('keysReset').addEventListener('click', function () { keysFor = JSON.parse(JSON.stringify(DEFAULT_KEYS)); store('arena-keys-v8', keysFor); rebuildKeyMap(); renderKeys(); buildHotbar(); updateHud(true); });
 
   // ---------- drawing ----------
   var W = 0, H = 0, DPR = 1, zoom = 1;
