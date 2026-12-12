@@ -30,7 +30,7 @@
   // Default keys. Two keys per action; change them under Settings.
   var ACTIONS = [
     ['up', 'Move up'], ['down', 'Move down'], ['left', 'Move left'], ['right', 'Move right'],
-    ['weapon', 'Weapon'], ['secondary', 'Shield / bow'], ['food', 'Soup'], ['wall', 'Wall'], ['spike', 'Spike'], ['door', 'Door'], ['pad', 'Pad'],
+    ['weapon', 'Weapon'], ['secondary', 'Shield / bow'], ['food', 'Mushroom Soup'], ['wall', 'Wall'], ['spike', 'Spike'], ['door', 'Door'], ['pad', 'Pad'],
     ['shop', 'Open hat menu'], ['pause', 'Pause'], ['auto', 'Auto attack on / off']
   ];
   var DEFAULT_KEYS = {
@@ -126,7 +126,7 @@
     if (slot === 'weapon') return cap(p.tier) + ' ' + p.weaponType + ': ' + p.weapon.damage + ' damage, ' + p.weapon.reload + 's reload';
     if (slot === 'secondary') return p.secondaryType === 'shield' ? 'Shield: blocks ' + Math.round(p.shield.protection * 100) + '% from the front while held'
       : p.secondaryType === 'bow' ? 'Bow: ' + p.bow.damage + ' damage, ' + p.bow.reload + 's reload' : 'No secondary';
-    if (slot === 'food') return 'Soup: heals ' + p.food.heal + ' every ' + p.food.reload + 's';
+    if (slot === 'food') return 'Mushroom Soup: heals ' + p.food.heal + ' at once, then ' + p.food.healOt + ' x ' + p.food.otTicks + ' over time';
     if (slot === 'spike') return 'Spike: ' + p.spike.damage + ' damage per tick to the enemy';
     if (slot === 'pad') return { boost: 'Boost pad: flings whoever steps on it', trap: 'Bear trap: ' + p.pad.damage + ' damage and a stun', heal: 'Heal pad: heals you while you stand on it' }[p.padType];
     return cap(slot);
@@ -208,7 +208,7 @@
         beep(e.source === 'spike' ? 240 : 150, 0.07, 'square', 0.04, 0.6);
       } else if (e.type === 'eat' && e.amount > 0) {
         floaters.push({ x: e.x, y: e.y - 38, text: '+' + Math.round(e.amount), color: '#7dff9a', t: 0.8 });
-        if (e.who === 0) beep(660, 0.06, 'sine', 0.04, 1.3);
+        if (e.who === 0 && !e.ot) beep(660, 0.06, 'sine', 0.04, 1.3);
       } else if (e.type === 'place') beep(320, 0.05, 'triangle', 0.05, 0.8);
       else if (e.type === 'break') beep(110, 0.15, 'sawtooth', 0.05, 0.5);
       else if (e.type === 'swing' && e.who === 0) beep(420, 0.05, 'sine', 0.025, 0.5);

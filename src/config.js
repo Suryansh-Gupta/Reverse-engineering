@@ -32,6 +32,7 @@
     padRadius: 34,           // GUESS
     placeGap: 1,             // from the recording: a placed spike sits right against the placer
     placeOverlapTolerance: 8,// unused while placeOnPlayers is on
+    foodOtInterval: 0.5,     // GUESS: seconds between heal-over-time ticks (wiki gives 6 ticks, not their spacing)
     foodRevertsToWeapon: true,   // player report
     buildingHitAddsDamage: true, // GUESS: a hit on a building does weapon damage plus the wiki 'building' bonus, so buildings can be broken in a fight
     spikeHpScale: 0.464,         // wiki page says sapphire spike 325 hp, the data module says 700; the page value is used

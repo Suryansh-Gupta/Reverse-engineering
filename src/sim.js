@@ -108,7 +108,9 @@
       door: pickTier(TR.STATS.doors, tier),
       padType: padType,
       pad: TR.STATS.pads[padType] || TR.STATS.pads.boost,
-      food: TR.STATS.foods[TR.FOOD_BY_TIER[tier] || 'cake'],
+      // Mushroom Soup, wiki Food page: heals 12 at once, then 8 per tick for 6 ticks; reload 0.35s; costs 18 food.
+      // (The wiki's data module says 9 and 9 instead; the page values are used.)
+      food: { name: 'Mushroom Soup', heal: 12, healOt: 8, otTicks: 6, reload: 0.35, speed: 60, cost: 18 },
       res: { wood: res.wood, stone: res.stone, gold: res.gold, food: res.food },
       infinite: lo.infinite !== false,
       count: { spike: 0, wall: 0, door: 0, pad: 0 },
@@ -296,6 +298,14 @@
       p.cd.food = Math.max(0, p.cd.food - dt);
       p.cd.build = Math.max(0, p.cd.build - dt);
       if (p.swingAnim > 0) p.swingAnim = Math.max(0, p.swingAnim - dt);
+      if (p.hot && p.hot.left > 0) {
+        p.hot.t -= dt;
+        if (p.hot.t <= 0) {
+          p.hot.t += c.foodOtInterval; p.hot.left--;
+          var h0 = p.hp; p.hp = Math.min(c.playerHp, p.hp + p.hot.amount); p.stats.healed += p.hp - h0;
+          if (p.hp > h0) this.events.push({ type: 'eat', who: i, x: p.x, y: p.y, amount: p.hp - h0, ot: true });
+        }
+      }
       if (p.mod.regen > 0 && p.hp < c.playerHp) p.hp = Math.min(c.playerHp, p.hp + p.mod.regen * dt);
       if (p.stun > 0) { p.stun = Math.max(0, p.stun - dt); p.prevUse = false; continue; }
 
@@ -350,6 +360,7 @@
           p.hp = Math.min(c.playerHp, p.hp + p.food.heal);
           p.stats.healed += p.hp - before;
           p.cd.food = p.food.reload;
+          if (p.food.healOt) p.hot = { left: p.food.otTicks, amount: p.food.healOt, t: c.foodOtInterval }; // eating again restarts it (GUESS)
           this.events.push({ type: 'eat', who: i, x: p.x, y: p.y, amount: p.hp - before });
           if (c.foodRevertsToWeapon) p.item = 'weapon'; // player report: the game puts your weapon back in hand after you eat
         }

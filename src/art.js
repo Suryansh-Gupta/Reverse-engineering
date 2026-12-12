@@ -167,12 +167,18 @@
     g.beginPath(); g.moveTo(ex, -ey); g.lineTo(r - 6, 0); g.lineTo(ex, ey); g.lineWidth = 1.5; g.strokeStyle = '#f4f1e6'; g.stroke();
   }
   function foodIcon(g, x, y, s) {
-    // bowl of soup
-    g.beginPath(); g.moveTo(x - s, y - s * 0.2); g.quadraticCurveTo(x - s * 0.85, y + s * 0.9, x, y + s * 0.9); g.quadraticCurveTo(x + s * 0.85, y + s * 0.9, x + s, y - s * 0.2); g.closePath();
-    g.fillStyle = '#e9e2d4'; g.fill(); outline(g, 2.5);
-    g.beginPath(); g.ellipse(x, y - s * 0.2, s, s * 0.36, 0, 0, TAU); g.fillStyle = '#e58a2e'; g.fill(); outline(g, 2.5);
-    circle(g, x - s * 0.35, y - s * 0.22, s * 0.14); g.fillStyle = '#7fc25a'; g.fill();
-    circle(g, x + s * 0.3, y - s * 0.15, s * 0.14); g.fillStyle = '#f4d35e'; g.fill();
+    // mushroom soup seen from above: wooden bowl, creamy broth, mushroom slices, herbs (own drawing)
+    circle(g, x, y, s * 1.05); g.fillStyle = '#8a5a3c'; g.fill(); outline(g, 2.5);
+    circle(g, x, y, s * 0.8); g.fillStyle = '#ead9b0'; g.fill(); outline(g, 2);
+    var M = [[-0.32, -0.18, 0.4], [0.3, 0.05, -0.7], [-0.05, 0.38, 2.2]];
+    for (var i = 0; i < M.length; i++) {
+      g.save(); g.translate(x + M[i][0] * s, y + M[i][1] * s); g.rotate(M[i][2]);
+      g.beginPath(); g.arc(0, 0, s * 0.24, Math.PI, 0); g.closePath(); g.fillStyle = '#b07a52'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = INK; g.stroke();
+      g.beginPath(); g.rect(-s * 0.07, 0, s * 0.14, s * 0.2); g.fillStyle = '#f6efe0'; g.fill(); g.stroke();
+      g.restore();
+    }
+    circle(g, x + s * 0.35, y - s * 0.4, s * 0.08); g.fillStyle = '#5fa84a'; g.fill();
+    circle(g, x - s * 0.45, y + s * 0.25, s * 0.08); g.fillStyle = '#5fa84a'; g.fill();
   }
 
   // ---------- hats and accessories (top-down, centred on the head, facing +x) ----------
@@ -306,7 +312,7 @@
     else if (kind === 'shield') { g.rotate(-0.4); g.translate(-30, 4); g.scale(1.15, 1.15); shield(g, o.tier, 18); }
     else if (kind === 'bow') { g.translate(-22, 0); g.scale(0.95, 0.95); bow(g, o.tier, 18); }
     else if (kind === 'none') { g.beginPath(); g.moveTo(-12, -12); g.lineTo(12, 12); g.moveTo(12, -12); g.lineTo(-12, 12); g.lineWidth = 5; g.strokeStyle = 'rgba(120,120,130,0.6)'; g.stroke(); }
-    else if (kind === 'food') foodIcon(g, 0, 6, 17);
+    else if (kind === 'food') foodIcon(g, 0, 0, 24);
     else if (kind === 'spike') spike(g, 0, 0, 25, o.tier, -1, 0.3);
     else if (kind === 'wall') wall(g, 0, 0, 23, o.tier, -1);
     else if (kind === 'door') door(g, 0, 0, 25, o.tier, -1, false);
