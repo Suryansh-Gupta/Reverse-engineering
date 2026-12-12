@@ -34,7 +34,7 @@
     this.hesT = -1;
     this.healing = false; this.healWait = 0;
     this.queue = [];        // pending build actions: { angle, t }
-    this.planT = 0; this.baitT = 1.5; this.selfT = 0;
+    this.planT = 0; this.baitT = 1.5; this.selfT = 0; this.padT = 2;
     this.trappedSelf = false; this.foeTrapped = false;
     this.flankTarget = null;
     this.technique = '';    // last technique started, for the HUD and the post-fight summary
@@ -81,19 +81,21 @@
 
     var canBuild = this.mode !== 'melee' && sim.canAfford(me, 'spike');
     var canSwing = this.mode !== 'spikes';
+    var canBuildPad = this.mode !== 'melee' && sim.canAfford(me, 'pad');
+    this.padT -= dt;
 
     // --- am I enclosed? ---
     this.selfT -= dt;
     if (this.selfT <= 0) {
       this.selfT = 0.2;
-      this.trappedSelf = d.breakout && !sim.freedom(me.x, me.y, me.r).escaped;
+      this.trappedSelf = d.breakout && !sim.freedom(me.x, me.y, me.r, null, this.i).escaped;
     }
     if (this.trappedSelf) {
       this._note2('breakout');
       var best = null, bestScore = Infinity, reach = me.r + me.weapon.range + c.meleeReachBonus;
       for (var bi = 0; bi < sim.buildings.length; bi++) {
         var b = sim.buildings[bi], bd = Math.hypot(b.x - me.x, b.y - me.y);
-        if (bd - b.r > reach) continue;
+        if (bd - b.r > reach || !sim.solidFor(b, this.i)) continue;
         var score = b.hp / Math.max(1, me.weapon.building);
         if (score < bestScore) { bestScore = score; best = b; }
       }
@@ -110,9 +112,10 @@
       var q = this.queue[0];
       q.t -= dt;
       out.aim = q.angle;
-      out.select = 'spike';
+      out.select = q.select || 'spike';
       if (q.t <= 0) {
-        if (me.item === 'spike' && me.cd.build <= 0) {
+        if (!sim.canAfford(me, out.select)) { this.queue.shift(); return out; }
+        if (me.item === out.select && me.cd.build <= 0) {
           if (!q.pressed) { q.pressed = true; out.use = true; }
           else this.queue.shift();
         }
@@ -128,7 +131,7 @@
       this.planT = 1 / d.plan;
       var R = c.spikeRadius;
       if (dist < me.r + R + c.placeGap + R + foe.r + 60) {
-        var base = sim.freedom(ex, ey, foe.r);
+        var base = sim.freedom(ex, ey, foe.r, null, 1 - this.i);
         this.foeTrapped = !base.escaped;
         if (base.escaped) {
           var bestA = null, bestCells = Infinity;
@@ -138,7 +141,7 @@
             if (!pos) continue;
             var pd = Math.hypot(pos.x - ex, pos.y - ey);
             if (pd < foe.r + R - c.placeOverlapTolerance) continue;
-            var f = sim.freedom(ex, ey, foe.r, pos);
+            var f = sim.freedom(ex, ey, foe.r, pos, 1 - this.i);
             if (!f.escaped && f.cells < bestCells) { bestCells = f.cells; bestA = a; }
           }
           if (bestA !== null) {
@@ -153,11 +156,14 @@
     }
 
     // --- heal ---
-    if (this.mode !== 'spikes' || true) {
+    {
       var canEat = me.infinite || me.res.food >= me.food.cost;
       if (!this.healing && me.hp <= d.healAt && canEat) {
         this.healWait += dt;
-        if (this.healWait >= d.healDelay) { this.healing = true; this.healWait = 0; }
+        if (this.healWait >= d.healDelay) {
+          this.healing = true; this.healWait = 0;
+          if (canBuildPad && me.padType === 'heal' && d.plan > 0) { this._note('heal pad'); this.queue.push({ select: 'pad', angle: toFoe + Math.PI, t: d.actionDelay, move: { x: -dx / dist, y: -dy / dist } }); }
+        }
       }
       if (this.healing && (me.hp >= d.healTo || !canEat)) this.healing = false;
       if (this.healing) {
@@ -167,6 +173,20 @@
         out.mx = dx / dist * away - dy / dist * side;
         out.my = dy / dist * away + dx / dist * side;
         return this._steer(out, me, d.dodge);
+      }
+    }
+
+    // --- pads: boost after a retreating opponent, or drop a bear trap in a chaser's path ---
+    var closingP = -(o.vx * dx + o.vy * dy) / dist;
+    if (canBuildPad && d.plan > 0 && this.padT <= 0) {
+      if (me.padType === 'boost' && d.flank && canSwing && dist > 190 && dist < 520 && (o.item === 'food' || closingP < -sim.moveSpeed(foe) * 0.5)) {
+        this.padT = 2.5 + this.rand() * 2;
+        this._note('boost pad chase');
+        this.queue.push({ select: 'pad', angle: toFoe, t: d.actionDelay, move: { x: dx / dist, y: dy / dist } });
+      } else if (me.padType === 'trap' && dist > 140 && dist < 260 && closingP > sim.moveSpeed(foe) * 0.45) {
+        this.padT = 3 + this.rand() * 3;
+        this._note('bear trap in path');
+        this.queue.push({ select: 'pad', angle: toFoe, t: d.actionDelay, move: { x: -dx / dist, y: -dy / dist } });
       }
     }
 
@@ -246,6 +266,20 @@
 
     out.aim = toFoe + this.aimBias;
     out.select = 'weapon';
+    if (canSwing && me.secondaryType === 'bow' && d.plan > 0 && dist > 250 && !this.flankTarget) {
+      // lead the shot by the arrow's travel time
+      var tt = dist / c.arrowSpeed * d.predict;
+      out.aim = Math.atan2(o.y + o.vy * tt - me.y, o.x + o.vx * tt - me.x) + this.aimBias;
+      out.select = 'secondary';
+      if (me.item === 'secondary' && me.cd.secondary <= 0) { out.use = true; if (this.technique !== 'bow at range') this._note('bow at range'); }
+      return this._steer(out, me, d.dodge);
+    }
+    if (canSwing && me.secondaryType === 'shield' && d.kite >= 0.5 && me.cd.weapon > 0.22 && dist < foeHit + 36 && !this.flankTarget) {
+      // weapon is reloading and they can reach me: face them with the shield up
+      out.select = 'secondary'; out.aim = toFoe;
+      if (this.technique !== 'shield between swings') this._note('shield between swings');
+      return this._steer(out, me, d.dodge);
+    }
     if (canSwing) {
       var inRange = dist <= hitDist - 4;
       if (inRange && me.cd.weapon <= 0) {
@@ -267,9 +301,9 @@
     var sim = this.sim, c = sim.cfg, ax = 0, ay = 0;
     for (var i = 0; i < sim.buildings.length; i++) {
       var b = sim.buildings[i];
-      if (b.kind !== 'spike' || b.owner === this.i) continue;
+      if ((b.kind !== 'spike' && b.kind !== 'trap') || b.owner === this.i) continue;
       var dx = me.x - b.x, dy = me.y - b.y, d = Math.hypot(dx, dy) || 1;
-      var clear = d - (me.r + b.r + c.spikeContactMargin);
+      var clear = b.kind === 'trap' ? d - b.r : d - (me.r + b.r + c.spikeContactMargin);
       if (clear < margin * 2.5) {
         var wgt = Math.max(0, 1 - clear / (margin * 2.5)) * 1.6;
         ax += dx / d * wgt; ay += dy / d * wgt;

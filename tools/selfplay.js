@@ -4,8 +4,8 @@ const path = require('path');
 for (const f of ['stats', 'config', 'sim', 'bot']) require(path.join(__dirname, '..', 'src', f + '.js'));
 const TR = globalThis.TR;
 
-function match(levelA, levelB, seed, weapon, tier, maxSeconds) {
-  const lo = { weapon, tier };
+function match(levelA, levelB, seed, weapon, tier, maxSeconds, extra) {
+  const lo = Object.assign({ weapon, tier }, extra || {});
   const sim = new TR.Sim({ loadouts: [lo, lo] });
   const bots = [new TR.Bot(sim, 0, { level: levelA, seed }), new TR.Bot(sim, 1, { level: levelB, seed: seed + 1000 })];
   const maxTicks = maxSeconds * sim.cfg.tickRate;

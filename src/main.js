@@ -1,271 +1,418 @@
-// Browser client: input, rendering, HUD. All game rules live in sim.js.
+// Browser client: input, HUD, shop, keybinds, tournament flow. Game rules live in sim.js, drawing in art.js.
 (function () {
   'use strict';
-  var TR = window.TR;
+  var TR = window.TR, Art = TR.Art;
   var $ = function (id) { return document.getElementById(id); };
   var canvas = $('view'), ctx = canvas.getContext('2d');
+  function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+  // ---------- saved state ----------
+  function load(key, fallback) {
+    try { var v = JSON.parse(localStorage.getItem(key) || 'null'); return v === null ? fallback : v; } catch (e) { return fallback; }
+  }
+  function store(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } }
 
   var MODES = {
-    duel: 'Duel: full fight',
+    tournament: 'Tournament: beat all five bots',
+    duel: 'Free duel',
     melee: 'Drill: melee only',
     spikes: 'Drill: bot uses traps only',
-    chaser: 'Drill: chaser dummy (practise triples)',
+    chaser: 'Drill: chaser dummy',
     still: 'Drill: standing dummy'
   };
+  var DEFAULTS = { mode: 'tournament', level: 'medium', weapon: 'sword', secondary: 'shield', pad: 'boost', tier: 'sapphire',
+    hat: 'none', acc: 'none', botGear: 'mirror', infinite: true, sound: true };
+  var settings = Object.assign({}, DEFAULTS, load('arena-settings-v3', {}));
+  function saveSettings() { store('arena-settings-v3', settings); }
 
-  var settings = { mode: 'duel', level: 'medium', weapon: 'sword', tier: 'sapphire', botWeapon: 'same', infinite: true };
-  try {
-    var saved = JSON.parse(localStorage.getItem('arena-trainer-settings-v2') || 'null');
-    if (saved) for (var k in settings) if (saved[k] !== undefined) settings[k] = saved[k];
-  } catch (e) { /* storage unavailable: defaults are fine */ }
-  function save() { try { localStorage.setItem('arena-trainer-settings-v2', JSON.stringify(settings)); } catch (e) { /* ignore */ } }
-
-  function fillSelect(el, entries, value) {
-    el.innerHTML = '';
-    entries.forEach(function (e) {
-      var o = document.createElement('option');
-      o.value = e[0]; o.textContent = e[1];
-      el.appendChild(o);
-    });
-    el.value = value;
+  // Default keys. Two keys per action; change them under Settings.
+  var ACTIONS = [
+    ['up', 'Move up'], ['down', 'Move down'], ['left', 'Move left'], ['right', 'Move right'],
+    ['weapon', 'Weapon'], ['secondary', 'Shield / bow'], ['food', 'Food'], ['wall', 'Wall'], ['spike', 'Spike'], ['door', 'Door'], ['pad', 'Pad'],
+    ['shop', 'Open hat shop'], ['pause', 'Pause']
+  ];
+  var DEFAULT_KEYS = {
+    up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
+    weapon: ['Digit1', ''], secondary: ['Digit2', 'KeyE'], food: ['Digit3', 'KeyQ'], wall: ['Digit4', ''], spike: ['Digit5', 'Space'],
+    door: ['Digit6', ''], pad: ['Digit7', 'KeyR'], shop: ['KeyB', ''], pause: ['KeyP', '']
+  };
+  var keysFor = JSON.parse(JSON.stringify(DEFAULT_KEYS));
+  (function () { var k = load('arena-keys-v3', null); if (k) for (var a in keysFor) if (Array.isArray(k[a])) keysFor[a] = [k[a][0] || '', k[a][1] || '']; })();
+  var actionOf = {};
+  function rebuildKeyMap() { actionOf = {}; for (var a in keysFor) keysFor[a].forEach(function (c) { if (c) actionOf[c] = a; }); }
+  rebuildKeyMap();
+  function keyName(code) {
+    if (!code) return '—';
+    return code.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Arrow/, '').replace(/^Numpad/, 'Num ')
+      .replace('ShiftLeft', 'L Shift').replace('ShiftRight', 'R Shift').replace('ControlLeft', 'L Ctrl').replace('ControlRight', 'R Ctrl')
+      .replace('AltLeft', 'L Alt').replace('AltRight', 'R Alt').replace('Backquote', '`').replace('Minus', '-').replace('Equal', '=')
+      .replace('BracketLeft', '[').replace('BracketRight', ']').replace('Semicolon', ';').replace('Quote', "'").replace('Comma', ',')
+      .replace('Period', '.').replace('Slash', '/').replace('Backslash', '\\');
   }
-  function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
-  fillSelect($('mode'), Object.keys(MODES).map(function (m) { return [m, MODES[m]]; }), settings.mode);
-  fillSelect($('level'), TR.LEVELS.map(function (l) { return [l, TR.DIFFICULTY[l].label]; }), settings.level);
-  fillSelect($('weapon'), TR.WEAPON_TYPES.map(function (w) { return [w, cap(w)]; }), settings.weapon);
-  fillSelect($('botWeapon'), [['same', 'Same as mine']].concat(TR.WEAPON_TYPES.map(function (w) { return [w, cap(w)]; })), settings.botWeapon);
-  fillSelect($('tier'), TR.TIERS.map(function (t) { return [t, cap(t)]; }), settings.tier);
-  $('infinite').checked = settings.infinite;
 
-  var sim, bot, score = [0, 0], restartAt = 0, floaters = [], shake = 0, seed = 1, summary = null;
-  var startAt = 0;
-  var keys = {}, mouse = { x: 0, y: 0, down: false }, pendingSelect = null, paused = false;
+  // ---------- sound ----------
+  var audio = null;
+  function beep(freq, dur, type, vol, slide) {
+    if (!settings.sound) return;
+    try {
+      if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+      var o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+      o.type = type || 'square'; o.frequency.setValueAtTime(freq, t);
+      if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq * slide), t + dur);
+      g.gain.setValueAtTime(vol || 0.05, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g); g.connect(audio.destination); o.start(t); o.stop(t + dur);
+    } catch (e) { /* no audio */ }
+  }
+
+  // ---------- match state ----------
+  var sim, bot, seed = 1, floaters = [], shake = 0, startAt = 0, restartAt = 0, paused = false;
+  var score = [0, 0];                      // free duel / drill running score
+  var tour = { stage: 0, wins: 0, losses: 0, state: 'playing' }; // state: playing | won | out
+  var ROUNDS_TO_WIN = 2;
+  var held = {}, mouse = { x: 0, y: 0, down: false }, pendingSelect = null;
+
+  function pick(arr, rnd) { return arr[Math.floor(rnd() * arr.length)]; }
+  function botLoadout() {
+    var lo = { weapon: settings.weapon, tier: settings.tier, secondary: settings.secondary, pad: settings.pad, hat: settings.hat, acc: settings.acc, infinite: settings.infinite };
+    if (settings.botGear === 'random') {
+      var rnd = TR.rng(seed * 131 + 9);
+      lo.weapon = pick(TR.WEAPON_TYPES, rnd); lo.secondary = pick(['shield', 'bow', 'shield'], rnd); lo.pad = pick(TR.PADS, rnd);
+      lo.hat = pick(['none', 'marlou', 'knight', 'clown', 'bandage', 'spring', 'anvil', 'circuit'], rnd);
+      lo.acc = { sword: 'dragonic', katana: 'dragonic', daggers: 'dark', axe: 'demon', spear: 'baby', hammer: 'angel' }[lo.weapon];
+    } else if (settings.botGear === 'plain') { lo.hat = 'none'; lo.acc = 'none'; }
+    return lo;
+  }
+  function currentLevel() { return settings.mode === 'tournament' ? TR.LEVELS[tour.stage] : settings.level; }
+  function botMode() { return settings.mode === 'tournament' ? 'duel' : settings.mode; }
 
   function newRound() {
-    var lo0 = { weapon: settings.weapon, tier: settings.tier, infinite: settings.infinite };
-    var lo1 = { weapon: settings.botWeapon === 'same' ? settings.weapon : settings.botWeapon, tier: settings.tier, infinite: settings.infinite };
-    sim = new TR.Sim({ loadouts: [lo0, lo1] });
-    bot = new TR.Bot(sim, 1, { level: settings.level, mode: settings.mode, seed: seed++ });
-    floaters = []; restartAt = 0; summary = null; startAt = performance.now() + 1500;
-    $('banner').className = 'banner';
-    updateHud(true);
+    var me = { weapon: settings.weapon, tier: settings.tier, secondary: settings.secondary, pad: settings.pad, hat: settings.hat, acc: settings.acc, infinite: settings.infinite };
+    sim = new TR.Sim({ loadouts: [me, botLoadout()] });
+    bot = new TR.Bot(sim, 1, { level: currentLevel(), mode: botMode(), seed: seed++ });
+    floaters = []; restartAt = 0; startAt = performance.now() + 1600;
+    $('banner').classList.remove('open');
+    buildHotbar(); updateHud(true); renderBracket();
   }
+  function resetTournament() { tour = { stage: 0, wins: 0, losses: 0, state: 'playing' }; }
+  function fullRestart() { score = [0, 0]; resetTournament(); newRound(); }
 
-  ['mode', 'level', 'weapon', 'botWeapon', 'tier'].forEach(function (id) {
-    $(id).addEventListener('change', function () { settings[id] = $(id).value; save(); score = [0, 0]; newRound(); $(id).blur(); });
-  });
-  $('infinite').addEventListener('change', function () { settings.infinite = $('infinite').checked; save(); newRound(); $('infinite').blur(); });
-  $('restart').addEventListener('click', function () { newRound(); $('restart').blur(); });
-  $('helpBtn').addEventListener('click', function () { $('help').classList.toggle('open'); $('helpBtn').blur(); });
-  $('panelBtn').addEventListener('click', function () { $('panel').classList.toggle('collapsed'); $('panelBtn').blur(); });
-
-  var SELECT_KEYS = { Digit1: 'weapon', Digit2: 'food', KeyQ: 'food', Digit3: 'spike', KeyE: 'spike', Space: 'spike', Digit4: 'wall', KeyR: 'wall' };
-  window.addEventListener('keydown', function (e) {
-    if (e.target && /SELECT|INPUT|BUTTON/.test(e.target.tagName)) return;
-    keys[e.code] = true;
-    if (SELECT_KEYS[e.code]) { pendingSelect = SELECT_KEYS[e.code]; e.preventDefault(); }
-    if (e.code === 'KeyP') paused = !paused;
-    if (e.code === 'Enter' && sim.over) newRound();
-    if (/^Arrow/.test(e.code)) e.preventDefault();
-  });
-  window.addEventListener('keyup', function (e) { keys[e.code] = false; });
-  window.addEventListener('blur', function () { keys = {}; mouse.down = false; });
-  canvas.addEventListener('mousemove', function (e) { mouse.x = e.clientX; mouse.y = e.clientY; });
-  canvas.addEventListener('mousedown', function (e) { if (e.button === 0) { mouse.down = true; mouse.x = e.clientX; mouse.y = e.clientY; } e.preventDefault(); });
-  window.addEventListener('mouseup', function (e) { if (e.button === 0) mouse.down = false; });
-  canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-  document.querySelectorAll('.slot').forEach(function (el) {
-    el.addEventListener('click', function () { pendingSelect = el.dataset.item; });
-  });
-
-  var W = 0, H = 0, DPR = 1, zoom = 1;
-  function resize() {
-    DPR = Math.min(2, window.devicePixelRatio || 1);
-    W = window.innerWidth; H = window.innerHeight;
-    canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
-    zoom = Math.max(0.45, Math.min(1.25, Math.min(W / 1150, H / 720)));
-  }
-  window.addEventListener('resize', resize);
-  resize();
-
-  var palette = {};
-  function readPalette() {
-    var cs = getComputedStyle(document.documentElement);
-    ['floor', 'grid', 'edge', 'me', 'me-dark', 'foe', 'foe-dark', 'spike-me', 'spike-foe', 'wall-me', 'wall-foe', 'ink', 'ok', 'bad', 'heal', 'steel'].forEach(function (n) {
-      palette[n] = cs.getPropertyValue('--' + n).trim();
+  // ---------- hotbar ----------
+  function buildHotbar() {
+    var bar = $('slots'), p = sim.players[0];
+    bar.innerHTML = '';
+    TR.SLOTS.forEach(function (slot, i) {
+      var el = document.createElement('button');
+      el.className = 'slot'; el.dataset.item = slot; el.type = 'button';
+      var cv = document.createElement('canvas'); cv.width = cv.height = 96;
+      if (slot === 'weapon') Art.icon(cv, 'weapon', { type: p.weaponType, tier: p.tier });
+      else if (slot === 'secondary') Art.icon(cv, p.secondaryType, { tier: p.tier });
+      else if (slot === 'pad') Art.icon(cv, 'pad', { type: p.padType });
+      else Art.icon(cv, slot, { tier: p.tier });
+      var key = document.createElement('span'); key.className = 'key';
+      key.textContent = keysFor[slot].filter(Boolean).map(keyName).join(' / ') || '—';
+      var cnt = document.createElement('span'); cnt.className = 'cnt'; cnt.id = 'cnt-' + slot;
+      el.appendChild(cv); el.appendChild(key); el.appendChild(cnt);
+      el.title = slotTitle(slot, p);
+      if (slot === 'secondary' && p.secondaryType === 'none') el.disabled = true;
+      el.addEventListener('click', function () { pendingSelect = slot; el.blur(); });
+      bar.appendChild(el);
     });
   }
-  readPalette();
-  if (window.matchMedia) {
-    var mq = window.matchMedia('(prefers-color-scheme: dark)');
-    if (mq.addEventListener) mq.addEventListener('change', readPalette);
+  function slotTitle(slot, p) {
+    if (slot === 'weapon') return cap(p.tier) + ' ' + p.weaponType + ': ' + p.weapon.damage + ' damage, ' + p.weapon.reload + 's reload';
+    if (slot === 'secondary') return p.secondaryType === 'shield' ? 'Shield: blocks ' + Math.round(p.shield.protection * 100) + '% from the front while held'
+      : p.secondaryType === 'bow' ? 'Bow: ' + p.bow.damage + ' damage, ' + p.bow.reload + 's reload' : 'No secondary';
+    if (slot === 'food') return 'Food: heals ' + p.food.heal + ' every ' + p.food.reload + 's';
+    if (slot === 'spike') return 'Spike: ' + p.spike.damage + ' damage per tick to the enemy';
+    if (slot === 'pad') return { boost: 'Boost pad: flings whoever steps on it', trap: 'Bear trap: ' + p.pad.damage + ' damage and a stun', heal: 'Heal pad: heals you while you stand on it' }[p.padType];
+    return cap(slot);
   }
-  new MutationObserver(readPalette).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
-  function humanInput() {
-    var mx = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
-    var my = (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
-    var inp = { mx: mx, my: my, aim: Math.atan2(mouse.y - H / 2, mouse.x - W / 2), select: pendingSelect, use: mouse.down };
-    pendingSelect = null;
-    return inp;
+  var lastHud = '';
+  function updateHud(force) {
+    var p = sim.players[0], q = sim.players[1];
+    var sig = [p.item, Math.ceil(p.hp), Math.ceil(q.hp), p.res.wood, p.res.stone, p.res.gold, p.res.food, p.count.spike, p.count.wall, p.count.door, p.count.pad,
+      score[0], score[1], bot.technique, p.infinite, p.hat, p.acc].join('|');
+    if (!force && sig === lastHud) return;
+    lastHud = sig;
+    document.querySelectorAll('.slot').forEach(function (el) { el.classList.toggle('active', el.dataset.item === p.item); });
+    ['spike', 'wall', 'door', 'pad'].forEach(function (k) { var e = $('cnt-' + k); if (e) e.textContent = p.count[k] + '/' + p[k].max; });
+    var inf = p.infinite;
+    $('rWood').textContent = inf ? '∞' : p.res.wood; $('rStone').textContent = inf ? '∞' : p.res.stone;
+    $('rGold').textContent = inf ? '∞' : p.res.gold; $('rFood').textContent = inf ? '∞' : p.res.food;
+    $('hpMe').style.width = Math.max(0, p.hp) + '%'; $('hpMeText').textContent = Math.ceil(p.hp);
+    $('hpBot').style.width = Math.max(0, q.hp) + '%'; $('hpBotText').textContent = Math.ceil(q.hp);
+    $('botName').textContent = 'Bot · ' + TR.DIFFICULTY[currentLevel()].label;
+    $('tech').textContent = bot.technique ? 'Bot: ' + bot.technique : '';
+    $('gear').textContent = TR.HATS[p.hat].name + ' · ' + TR.ACCESSORIES[p.acc].name;
+  }
+
+  function renderBracket() {
+    var el = $('bracket');
+    el.innerHTML = '';
+    if (settings.mode !== 'tournament') {
+      el.textContent = MODES[settings.mode].replace(/^Drill: /, '') + ' · You ' + score[0] + ' : ' + score[1] + ' Bot';
+      return;
+    }
+    TR.LEVELS.forEach(function (l, i) {
+      var s = document.createElement('span');
+      s.className = 'stage' + (i < tour.stage || tour.state === 'won' ? ' done' : i === tour.stage ? ' now' : '');
+      s.textContent = TR.DIFFICULTY[l].label;
+      el.appendChild(s);
+    });
+    var r = document.createElement('span'); r.className = 'rounds';
+    r.textContent = 'Rounds ' + tour.wins + ' : ' + tour.losses + ' (first to ' + ROUNDS_TO_WIN + ')';
+    el.appendChild(r);
+  }
+
+  // ---------- round results ----------
+  function onDeath(e) {
+    var won = e.who === 1, p = sim.players[0], q = sim.players[1];
+    var cause = { spike: 'spike damage', melee: 'a melee hit', arrow: 'an arrow', trap: 'a bear trap' }[e.source] || e.source;
+    var title = won ? 'Round won' : 'Round lost', next = 'Next round starts shortly. Press Enter to start now.';
+    if (settings.mode === 'tournament') {
+      if (won) tour.wins++; else tour.losses++;
+      if (tour.wins >= ROUNDS_TO_WIN) {
+        if (tour.stage >= TR.LEVELS.length - 1) { tour.state = 'won'; title = 'Tournament won'; next = 'You beat every bot. Press Enter to run it again.'; }
+        else { title = 'Match won: ' + TR.DIFFICULTY[TR.LEVELS[tour.stage]].label + ' beaten'; tour.stage++; tour.wins = 0; tour.losses = 0; next = 'Next opponent: ' + TR.DIFFICULTY[TR.LEVELS[tour.stage]].label + '.'; }
+      } else if (tour.losses >= ROUNDS_TO_WIN) { tour.state = 'out'; title = 'Knocked out by ' + TR.DIFFICULTY[TR.LEVELS[tour.stage]].label; next = 'Press Enter to start the tournament again.'; }
+    } else score[won ? 0 : 1]++;
+    var techs = {};
+    bot.log.forEach(function (l) { techs[l.name] = (techs[l.name] || 0) + 1; });
+    var tl = Object.keys(techs).map(function (n) { return n + ' ×' + techs[n]; }).join(', ');
+    $('bannerTitle').textContent = title;
+    $('bannerText').textContent = (won ? 'You won' : 'You lost') + ' the round in ' + sim.time.toFixed(1) + 's. Final blow: ' + cause + '.';
+    $('bannerStats').textContent = 'You: ' + p.stats.hits + '/' + p.stats.swings + ' swings landed, ' + Math.round(p.stats.spikeDealt) + ' spike damage, ' + Math.round(p.stats.healed) + ' healed. ' +
+      'Bot: ' + q.stats.hits + '/' + q.stats.swings + ' swings landed, ' + Math.round(q.stats.spikeDealt) + ' spike damage.' + (tl ? ' Bot used: ' + tl + '.' : '');
+    $('bannerNext').textContent = next;
+    $('banner').className = 'banner open ' + (won ? 'won' : 'lost');
+    restartAt = tour.state === 'playing' || settings.mode !== 'tournament' ? performance.now() + sim.cfg.roundRestartDelay * 1000 : 0;
+    beep(won ? 520 : 180, 0.5, 'triangle', 0.07, won ? 1.8 : 0.5);
+    renderBracket();
+  }
+  function advance() {
+    if (settings.mode === 'tournament' && tour.state !== 'playing') resetTournament();
+    newRound();
   }
 
   function onEvents() {
     for (var i = 0; i < sim.events.length; i++) {
       var e = sim.events[i];
       if (e.type === 'hurt') {
-        floaters.push({ x: e.x + (Math.random() - 0.5) * 24, y: e.y - 34, text: '-' + e.amount, color: e.who === 0 ? palette.bad : palette.ink, t: 0.8 });
-        if (e.who === 0) shake = Math.min(10, shake + (e.source === 'melee' ? 7 : 2.5));
+        floaters.push({ x: e.x + (Math.random() - 0.5) * 26, y: e.y - 38, text: (e.blocked ? 'Blocked -' : '-') + (Math.round(e.amount * 10) / 10), color: e.who === 0 ? '#ff5a5a' : '#ffffff', t: 0.8 });
+        if (e.who === 0) shake = Math.min(11, shake + (e.source === 'spike' ? 2.5 : 7));
+        beep(e.source === 'spike' ? 240 : 150, 0.07, 'square', 0.04, 0.6);
       } else if (e.type === 'eat' && e.amount > 0) {
-        floaters.push({ x: e.x, y: e.y - 34, text: '+' + e.amount, color: palette.heal, t: 0.8 });
-      } else if (e.type === 'death') {
-        var won = e.who === 1;
-        score[won ? 0 : 1]++;
-        restartAt = performance.now() + sim.cfg.roundRestartDelay * 1000;
-        var cause = e.source === 'spike' ? 'spike damage' : 'a melee hit';
-        var p = sim.players[0], q = sim.players[1];
-        summary = (won ? 'You won' : 'You lost') + ' in ' + sim.time.toFixed(1) + 's. Final blow: ' + cause + '.';
-        var techs = {};
-        bot.log.forEach(function (l) { techs[l.name] = (techs[l.name] || 0) + 1; });
-        var tl = Object.keys(techs).map(function (n) { return n + ' x' + techs[n]; }).join(', ');
-        $('bannerTitle').textContent = won ? 'Round won' : 'Round lost';
-        $('bannerText').textContent = summary;
-        $('bannerStats').textContent = 'Your hits ' + p.stats.hits + '/' + p.stats.swings + ', spike damage dealt ' + p.stats.spikeDealt +
-          '. Bot hits ' + q.stats.hits + '/' + q.stats.swings + ', spike damage dealt ' + q.stats.spikeDealt + (tl ? '. Bot used: ' + tl + '.' : '.');
-        $('banner').className = 'banner open ' + (won ? 'won' : 'lost');
-      }
+        floaters.push({ x: e.x, y: e.y - 38, text: '+' + Math.round(e.amount), color: '#7dff9a', t: 0.8 });
+        if (e.who === 0) beep(660, 0.06, 'sine', 0.04, 1.3);
+      } else if (e.type === 'place') beep(320, 0.05, 'triangle', 0.05, 0.8);
+      else if (e.type === 'break') beep(110, 0.15, 'sawtooth', 0.05, 0.5);
+      else if (e.type === 'swing' && e.who === 0) beep(420, 0.05, 'sine', 0.025, 0.5);
+      else if (e.type === 'shoot') beep(700, 0.08, 'sine', 0.035, 0.4);
+      else if (e.type === 'boost') beep(300, 0.18, 'sawtooth', 0.04, 2.5);
+      else if (e.type === 'trap') beep(90, 0.25, 'square', 0.07, 0.7);
+      else if (e.type === 'denied' && e.who === 0) beep(120, 0.06, 'square', 0.03, 1);
+      else if (e.type === 'death') onDeath(e);
     }
   }
 
-  var lastHud = '';
-  function updateHud(force) {
-    var p = sim.players[0];
-    var txt = [p.item, p.res.wood, p.res.stone, p.res.gold, p.res.food, p.count.spike, p.count.wall, score[0], score[1], bot.technique, p.infinite].join('|');
-    if (!force && txt === lastHud) return;
-    lastHud = txt;
-    document.querySelectorAll('.slot').forEach(function (el) { el.classList.toggle('active', el.dataset.item === p.item); });
-    $('res').textContent = p.infinite ? 'Resources: unlimited' :
-      'Wood ' + p.res.wood + '   Stone ' + p.res.stone + '   Gold ' + p.res.gold + '   Food ' + p.res.food;
-    $('cntSpike').textContent = p.count.spike + '/' + p.spike.max;
-    $('cntWall').textContent = p.count.wall + '/' + p.wall.max;
-    $('score').textContent = 'You ' + score[0] + ' : ' + score[1] + ' Bot';
-    $('tech').textContent = bot.technique ? 'Bot: ' + bot.technique : '';
+  // ---------- input ----------
+  var rebinding = null; // { action, index, button }
+  function modalOpen() { return document.querySelector('.modal.open') !== null; }
+  window.addEventListener('keydown', function (e) {
+    if (rebinding) {
+      e.preventDefault();
+      if (e.code !== 'Escape') {
+        var code = (e.code === 'Backspace' || e.code === 'Delete') ? '' : e.code;
+        if (code) for (var a in keysFor) keysFor[a] = keysFor[a].map(function (c) { return c === code ? '' : c; });
+        keysFor[rebinding.action][rebinding.index] = code;
+        store('arena-keys-v3', keysFor); rebuildKeyMap();
+      }
+      rebinding = null; renderKeys(); buildHotbar(); updateHud(true);
+      return;
+    }
+    if (e.code === 'Escape') { closeModals(); return; }
+    if (e.target && /SELECT|INPUT/.test(e.target.tagName)) return;
+    var act = actionOf[e.code];
+    if (e.code === 'Enter' && (sim.over || tour.state !== 'playing')) { advance(); return; }
+    if (!act) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    if (act === 'shop') { toggleModal('shop'); return; }
+    if (act === 'pause') { paused = !paused; return; }
+    if (modalOpen() && !$('shop').classList.contains('open')) return;
+    held[act] = true;
+    if (TR.SLOTS.indexOf(act) >= 0) pendingSelect = act;
+  });
+  window.addEventListener('keyup', function (e) { var act = actionOf[e.code]; if (act) held[act] = false; });
+  window.addEventListener('blur', function () { held = {}; mouse.down = false; });
+  canvas.addEventListener('mousemove', function (e) { mouse.x = e.clientX; mouse.y = e.clientY; });
+  canvas.addEventListener('mousedown', function (e) { if (e.button === 0) { mouse.down = true; mouse.latch = true; mouse.x = e.clientX; mouse.y = e.clientY; } e.preventDefault(); });
+  window.addEventListener('mouseup', function (e) { if (e.button === 0) mouse.down = false; });
+  canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  canvas.addEventListener('wheel', function (e) {   // scroll cycles the hotbar
+    var p = sim.players[0], i = TR.SLOTS.indexOf(p.item), n = TR.SLOTS.length;
+    for (var k = 0; k < n; k++) { i = (i + (e.deltaY > 0 ? 1 : n - 1)) % n; if (!(TR.SLOTS[i] === 'secondary' && p.secondaryType === 'none')) break; }
+    pendingSelect = TR.SLOTS[i]; e.preventDefault();
+  }, { passive: false });
+
+  function humanInput() {
+    var inp = {
+      mx: (held.right ? 1 : 0) - (held.left ? 1 : 0), my: (held.down ? 1 : 0) - (held.up ? 1 : 0),
+      aim: Math.atan2(mouse.y - H / 2, mouse.x - W / 2), select: pendingSelect, use: mouse.down || !!mouse.latch
+    };
+    pendingSelect = null; mouse.latch = false; // a click shorter than one frame still counts once
+    return inp;
   }
+
+  // ---------- modals: setup, shop, keys ----------
+  function closeModals() { document.querySelectorAll('.modal.open').forEach(function (m) { m.classList.remove('open'); }); rebinding = null; }
+  function toggleModal(id) {
+    var m = $(id), was = m.classList.contains('open');
+    closeModals();
+    if (!was) { m.classList.add('open'); if (id === 'shop') renderShop(); if (id === 'keys') renderKeys(); }
+  }
+  ['setup', 'shop', 'keys', 'help'].forEach(function (id) {
+    $('btn-' + id).addEventListener('click', function () { toggleModal(id); $('btn-' + id).blur(); });
+  });
+  document.querySelectorAll('.modal .close').forEach(function (b) { b.addEventListener('click', closeModals); });
+
+  function fill(id, entries, value) {
+    var el = $(id); el.innerHTML = '';
+    entries.forEach(function (e) { var o = document.createElement('option'); o.value = e[0]; o.textContent = e[1]; el.appendChild(o); });
+    el.value = value;
+  }
+  fill('mode', Object.keys(MODES).map(function (m) { return [m, MODES[m]]; }), settings.mode);
+  fill('level', TR.LEVELS.map(function (l) { return [l, TR.DIFFICULTY[l].label]; }), settings.level);
+  fill('weapon', TR.WEAPON_TYPES.map(function (w) { return [w, cap(w)]; }), settings.weapon);
+  fill('secondary', [['shield', 'Shield'], ['bow', 'Bow'], ['none', 'None']], settings.secondary);
+  fill('pad', [['boost', 'Boost pad'], ['trap', 'Bear trap'], ['heal', 'Heal pad']], settings.pad);
+  fill('tier', TR.TIERS.map(function (t) { return [t, cap(t)]; }), settings.tier);
+  fill('botGear', [['mirror', 'Same as mine'], ['random', 'Random each round'], ['plain', 'My weapons, no hat']], settings.botGear);
+  $('infinite').checked = settings.infinite; $('sound').checked = settings.sound;
+  ['mode', 'level', 'weapon', 'secondary', 'pad', 'tier', 'botGear'].forEach(function (id) {
+    $(id).addEventListener('change', function () { settings[id] = $(id).value; saveSettings(); syncSetup(); fullRestart(); });
+  });
+  $('infinite').addEventListener('change', function () { settings.infinite = $('infinite').checked; saveSettings(); fullRestart(); });
+  $('sound').addEventListener('change', function () { settings.sound = $('sound').checked; saveSettings(); });
+  $('restart').addEventListener('click', function () { fullRestart(); closeModals(); });
+  function syncSetup() { $('levelRow').style.display = settings.mode === 'tournament' ? 'none' : ''; }
+  syncSetup();
+
+  function renderShop() {
+    [['hatGrid', TR.HATS, 'hat'], ['accGrid', TR.ACCESSORIES, 'acc']].forEach(function (cfg) {
+      var grid = $(cfg[0]); grid.innerHTML = '';
+      Object.keys(cfg[1]).forEach(function (id) {
+        var it = cfg[1][id], b = document.createElement('button');
+        b.type = 'button'; b.className = 'gear' + (settings[cfg[2]] === id ? ' on' : '');
+        var cv = document.createElement('canvas'); cv.width = cv.height = 96; Art.icon(cv, cfg[2], { id: id });
+        var n = document.createElement('b'); n.textContent = it.name;
+        var d = document.createElement('span'); d.textContent = it.note || 'No effect';
+        b.appendChild(cv); b.appendChild(n); b.appendChild(d);
+        b.addEventListener('click', function () {
+          settings[cfg[2]] = id; saveSettings();
+          sim.setGear(0, settings.hat, settings.acc);
+          if (settings.botGear === 'mirror') sim.setGear(1, settings.hat, settings.acc);
+          renderShop(); updateHud(true);
+        });
+        grid.appendChild(b);
+      });
+    });
+  }
+  function renderKeys() {
+    var t = $('keyTable'); t.innerHTML = '';
+    ACTIONS.forEach(function (a) {
+      var tr = document.createElement('tr'), td = document.createElement('td'); td.textContent = a[1]; tr.appendChild(td);
+      [0, 1].forEach(function (i) {
+        var c = document.createElement('td'), b = document.createElement('button');
+        b.type = 'button'; b.className = 'keybtn'; b.textContent = keyName(keysFor[a[0]][i]);
+        b.addEventListener('click', function () { rebinding = { action: a[0], index: i }; renderKeys(); });
+        if (rebinding && rebinding.action === a[0] && rebinding.index === i) { b.textContent = 'Press a key…'; b.classList.add('wait'); }
+        c.appendChild(b); tr.appendChild(c);
+      });
+      t.appendChild(tr);
+    });
+  }
+  $('keysReset').addEventListener('click', function () { keysFor = JSON.parse(JSON.stringify(DEFAULT_KEYS)); store('arena-keys-v3', keysFor); rebuildKeyMap(); renderKeys(); buildHotbar(); updateHud(true); });
 
   // ---------- drawing ----------
-  function drawSpike(b, mine) {
-    var n = 10, r0 = b.r * 0.62, r1 = b.r;
-    ctx.beginPath();
-    for (var i = 0; i < n * 2; i++) {
-      var a = i * Math.PI / n + b.id * 0.7, r = i % 2 ? r0 : r1;
-      ctx.lineTo(b.x + Math.cos(a) * r, b.y + Math.sin(a) * r);
-    }
-    ctx.closePath();
-    ctx.fillStyle = palette.steel; ctx.fill();
-    ctx.lineWidth = 3; ctx.strokeStyle = palette.edge; ctx.stroke();
-    ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 0.5, 0, 6.2832);
-    ctx.fillStyle = mine ? palette['spike-me'] : palette['spike-foe']; ctx.fill(); ctx.stroke();
+  var W = 0, H = 0, DPR = 1, zoom = 1;
+  function resize() {
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+    zoom = Math.max(0.45, Math.min(1.3, Math.min(W / 1200, H / 740)));
   }
-  function drawWall(b, mine) {
-    ctx.beginPath();
-    for (var i = 0; i < 6; i++) { var a = i * Math.PI / 3 + 0.52; ctx.lineTo(b.x + Math.cos(a) * b.r, b.y + Math.sin(a) * b.r); }
-    ctx.closePath();
-    ctx.fillStyle = mine ? palette['wall-me'] : palette['wall-foe']; ctx.fill();
-    ctx.lineWidth = 3; ctx.strokeStyle = palette.edge; ctx.stroke();
-  }
-  function drawBuilding(b) {
-    var mine = b.owner === 0;
-    if (b.hurt > 0) ctx.globalAlpha = 0.6;
-    if (b.kind === 'spike') drawSpike(b, mine); else drawWall(b, mine);
-    ctx.globalAlpha = 1;
-    if (b.hp < b.maxHp) {
-      ctx.fillStyle = palette.edge; ctx.fillRect(b.x - 20, b.y + b.r + 5, 40, 5);
-      ctx.fillStyle = palette.ok; ctx.fillRect(b.x - 20, b.y + b.r + 5, 40 * Math.max(0, b.hp / b.maxHp), 5);
-    }
-  }
-  function drawPlayer(p, body, dark, label) {
-    if (!p.alive) return;
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    var sw = p.swingAnim > 0 ? Math.sin((1 - p.swingAnim / 0.28) * Math.PI) : 0;
-    ctx.rotate(p.aim + (p.item === 'weapon' ? (0.9 - sw * 1.8) * (p.swingAnim > 0 ? 1 : 0) : 0));
-    ctx.lineWidth = 3; ctx.strokeStyle = palette.edge;
-    // held item
-    if (p.item === 'weapon') {
-      var len = p.weapon.range + 6, wide = p.weaponType === 'hammer' || p.weaponType === 'axe';
-      ctx.fillStyle = palette.steel;
-      ctx.beginPath();
-      if (p.weaponType === 'spear') { ctx.rect(p.r - 6, -3, len - 10, 6); ctx.moveTo(p.r + len - 16, -9); ctx.lineTo(p.r + len + 4, 0); ctx.lineTo(p.r + len - 16, 9); ctx.closePath(); }
-      else if (wide) { ctx.rect(p.r - 6, -3, len - 14, 6); ctx.rect(p.r + len - 26, -15, 20, 30); }
-      else if (p.weaponType === 'daggers') { ctx.moveTo(p.r - 2, 10); ctx.lineTo(p.r + len - 8, 15); ctx.lineTo(p.r - 2, 20); ctx.closePath(); ctx.moveTo(p.r - 2, -10); ctx.lineTo(p.r + len - 8, -15); ctx.lineTo(p.r - 2, -20); ctx.closePath(); }
-      else { ctx.moveTo(p.r - 6, -6); ctx.lineTo(p.r + len - 12, -5); ctx.lineTo(p.r + len, 0); ctx.lineTo(p.r + len - 12, 5); ctx.lineTo(p.r - 6, 6); ctx.closePath(); }
-      ctx.fill(); ctx.stroke();
-    } else {
-      ctx.fillStyle = p.item === 'food' ? palette.heal : p.item === 'spike' ? palette.steel : palette['wall-me'];
-      ctx.beginPath(); ctx.arc(p.r + 10, 0, 10, 0, 6.2832); ctx.fill(); ctx.stroke();
-    }
-    // hands
-    ctx.fillStyle = dark;
-    ctx.beginPath(); ctx.arc(p.r * 0.72, -p.r * 0.62, 9, 0, 6.2832); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.arc(p.r * 0.72, p.r * 0.62, 9, 0, 6.2832); ctx.fill(); ctx.stroke();
-    // body
-    ctx.fillStyle = body;
-    ctx.beginPath(); ctx.arc(0, 0, p.r, 0, 6.2832); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = dark;
-    ctx.beginPath(); ctx.arc(p.r * 0.35, 0, p.r * 0.22, 0, 6.2832); ctx.fill();
-    ctx.restore();
-    // health bar and name
-    var bw = 64;
-    ctx.fillStyle = palette.edge; ctx.fillRect(p.x - bw / 2 - 2, p.y + p.r + 10, bw + 4, 10);
-    ctx.fillStyle = p.hp > 35 ? palette.ok : palette.bad;
-    ctx.fillRect(p.x - bw / 2, p.y + p.r + 12, bw * p.hp / sim.cfg.playerHp, 6);
-    ctx.fillStyle = palette.ink; ctx.font = '600 13px system-ui, sans-serif'; ctx.textAlign = 'center';
-    ctx.fillText(label, p.x, p.y - p.r - 12);
-  }
+  window.addEventListener('resize', resize);
+  resize();
 
   function draw(dtReal) {
-    var me = sim.players[0], c = sim.cfg;
+    var me = sim.players[0], c = sim.cfg, i;
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    ctx.fillStyle = palette.edge; ctx.fillRect(0, 0, W, H);
+    ctx.clearRect(0, 0, W, H);
     shake = Math.max(0, shake - dtReal * 40);
-    var sx = (Math.random() - 0.5) * shake, sy = (Math.random() - 0.5) * shake;
-    ctx.translate(W / 2 + sx, H / 2 + sy); ctx.scale(zoom, zoom); ctx.translate(-me.x, -me.y);
+    ctx.translate(W / 2 + (Math.random() - 0.5) * shake, H / 2 + (Math.random() - 0.5) * shake);
+    ctx.scale(zoom, zoom); ctx.translate(-me.x, -me.y);
+    Art.ground(ctx, c.arenaSize);
 
-    ctx.fillStyle = palette.floor; ctx.fillRect(0, 0, c.arenaSize, c.arenaSize);
-    ctx.strokeStyle = palette.grid; ctx.lineWidth = 1; ctx.beginPath();
-    for (var g = 0; g <= c.arenaSize; g += 75) { ctx.moveTo(g, 0); ctx.lineTo(g, c.arenaSize); ctx.moveTo(0, g); ctx.lineTo(c.arenaSize, g); }
-    ctx.stroke();
-    ctx.strokeStyle = palette.ink; ctx.lineWidth = 4; ctx.strokeRect(0, 0, c.arenaSize, c.arenaSize);
-
-    for (var i = 0; i < sim.buildings.length; i++) drawBuilding(sim.buildings[i]);
-
-    // placement preview: where the spike or wall will land, and whether it is allowed
-    if (me.alive && (me.item === 'spike' || me.item === 'wall')) {
-      var aim = Math.atan2(mouse.y - H / 2, mouse.x - W / 2);
-      var R = sim.buildRadius(me.item), dd = me.r + R + c.placeGap;
-      var ok = !!sim.placement(me, me.item, aim);
-      ctx.beginPath(); ctx.arc(me.x + Math.cos(aim) * dd, me.y + Math.sin(aim) * dd, R, 0, 6.2832);
-      ctx.globalAlpha = 0.35; ctx.fillStyle = ok ? palette.ok : palette.bad; ctx.fill();
-      ctx.globalAlpha = 1; ctx.lineWidth = 2; ctx.strokeStyle = ok ? palette.ok : palette.bad; ctx.stroke();
+    var flat = { boost: 1, trap: 1, heal: 1 };
+    for (i = 0; i < sim.buildings.length; i++) if (flat[sim.buildings[i].kind]) Art.building(ctx, sim.buildings[i], sim.time);
+    for (i = 0; i < sim.buildings.length; i++) {
+      var b = sim.buildings[i];
+      if (flat[b.kind]) continue;
+      ctx.fillStyle = 'rgba(20,30,20,0.2)'; ctx.beginPath(); ctx.ellipse(b.x + 3, b.y + 6, b.r, b.r * 0.92, 0, 0, 6.2832); ctx.fill();
+      if (b.hurt > 0) ctx.globalAlpha = 0.6;
+      Art.building(ctx, b, sim.time);
+      ctx.globalAlpha = 1;
+    }
+    for (i = 0; i < sim.buildings.length; i++) {
+      var hb = sim.buildings[i];
+      if (hb.hp >= hb.maxHp) continue;
+      ctx.fillStyle = Art.INK; ctx.fillRect(hb.x - 22, hb.y + hb.r + 4, 44, 7);
+      ctx.fillStyle = '#8fe07a'; ctx.fillRect(hb.x - 20, hb.y + hb.r + 6, 40 * Math.max(0, hb.hp / hb.maxHp), 3);
     }
 
-    drawPlayer(sim.players[1], palette.foe, palette['foe-dark'], 'Bot (' + TR.DIFFICULTY[settings.level].label + ')');
-    drawPlayer(me, palette.me, palette['me-dark'], 'You');
+    // placement preview
+    if (me.alive && ['spike', 'wall', 'door', 'pad'].indexOf(me.item) >= 0) {
+      var aim = Math.atan2(mouse.y - H / 2, mouse.x - W / 2), R = sim.buildRadius(me.item), dd = me.r + R + c.placeGap;
+      var ok = !!sim.placement(me, me.item, aim);
+      ctx.beginPath(); ctx.arc(me.x + Math.cos(aim) * dd, me.y + Math.sin(aim) * dd, R, 0, 6.2832);
+      ctx.fillStyle = ok ? 'rgba(255,255,255,0.35)' : 'rgba(255,70,70,0.4)'; ctx.fill();
+      ctx.lineWidth = 2.5; ctx.setLineDash([7, 6]); ctx.strokeStyle = ok ? '#ffffff' : '#ff4646'; ctx.stroke(); ctx.setLineDash([]);
+    }
 
-    ctx.font = '700 18px system-ui, sans-serif'; ctx.textAlign = 'center';
-    for (var f = floaters.length - 1; f >= 0; f--) {
-      var fl = floaters[f];
-      fl.t -= dtReal; fl.y -= dtReal * 36;
-      if (fl.t <= 0) { floaters.splice(f, 1); continue; }
-      ctx.globalAlpha = Math.min(1, fl.t * 2.5); ctx.fillStyle = fl.color; ctx.fillText(fl.text, fl.x, fl.y);
+    for (i = 1; i >= 0; i--) {
+      var p = sim.players[i];
+      if (!p.alive) continue;
+      Art.player(ctx, p, { time: sim.time });
+      // name and health bar under the character
+      var bw = 70, by = p.y + p.r + 16;
+      ctx.fillStyle = Art.INK; ctx.beginPath(); ctx.roundRect(p.x - bw / 2 - 3, by - 3, bw + 6, 13, 6); ctx.fill();
+      ctx.fillStyle = i === 0 ? '#8fe07a' : '#ff6b5a'; ctx.beginPath(); ctx.roundRect(p.x - bw / 2, by, bw * Math.max(0, p.hp) / c.playerHp, 7, 3.5); ctx.fill();
+      ctx.font = '700 15px "Baloo 2", system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.lineWidth = 4; ctx.strokeStyle = Art.INK; ctx.fillStyle = '#ffffff';
+      var label = i === 0 ? 'You' : 'Bot · ' + TR.DIFFICULTY[currentLevel()].label;
+      ctx.strokeText(label, p.x, p.y - p.r - 16); ctx.fillText(label, p.x, p.y - p.r - 16);
+    }
+    for (i = 0; i < sim.arrows.length; i++) Art.arrow(ctx, sim.arrows[i]);
+
+    ctx.font = '800 20px "Baloo 2", system-ui, sans-serif'; ctx.textAlign = 'center';
+    for (i = floaters.length - 1; i >= 0; i--) {
+      var fl = floaters[i];
+      fl.t -= dtReal; fl.y -= dtReal * 40;
+      if (fl.t <= 0) { floaters.splice(i, 1); continue; }
+      ctx.globalAlpha = Math.min(1, fl.t * 2.5);
+      ctx.lineWidth = 4; ctx.strokeStyle = Art.INK; ctx.strokeText(fl.text, fl.x, fl.y);
+      ctx.fillStyle = fl.color; ctx.fillText(fl.text, fl.x, fl.y);
     }
     ctx.globalAlpha = 1;
 
-    // weapon reload ring around the cursor
+    // reload ring at the cursor
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    if (me.alive && me.item === 'weapon' && me.cd.weapon > 0) {
-      ctx.beginPath(); ctx.arc(mouse.x, mouse.y, 14, -Math.PI / 2, -Math.PI / 2 + 6.2832 * (1 - me.cd.weapon / me.weapon.reload));
-      ctx.lineWidth = 3; ctx.strokeStyle = palette.ink; ctx.stroke();
+    var cd = me.item === 'weapon' ? me.cd.weapon / me.weapon.reload : me.item === 'secondary' && me.secondaryType !== 'none' ? me.cd.secondary / (me.secondaryType === 'bow' ? me.bow.reload : me.shield.reload) : me.item === 'food' ? me.cd.food / me.food.reload : 0;
+    if (me.alive && cd > 0) {
+      ctx.beginPath(); ctx.arc(mouse.x, mouse.y, 15, -Math.PI / 2, -Math.PI / 2 + 6.2832 * (1 - cd));
+      ctx.lineWidth = 5; ctx.strokeStyle = Art.INK; ctx.stroke(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#ffffff'; ctx.stroke();
     }
   }
 
@@ -274,30 +421,29 @@
   function frame(now) {
     var dtReal = Math.min(0.1, (now - last) / 1000);
     last = now;
-    if (!paused) {
+    var blocking = modalOpen() && !$('shop').classList.contains('open'); // the hat shop does not stop the fight
+    if (!paused && !blocking) {
       acc += dtReal;
       var steps = 0;
       while (acc >= sim.dt && steps < 6) {
         if (!sim.over) {
-          // short get-ready window: you can move and pre-select, the bot waits
           sim.step([humanInput(), now < startAt ? { aim: Math.PI } : bot.act()]);
           onEvents();
         }
         acc -= sim.dt; steps++;
       }
       if (steps === 6) acc = 0;
-    }
-    if (restartAt && now >= restartAt) newRound();
+      if (restartAt && now >= restartAt) advance();
+    } else last = now;
     draw(dtReal);
     updateHud(false);
-    $('paused').style.display = paused ? 'block' : 'none';
-    $('ready').style.display = !paused && now < startAt ? 'block' : 'none';
+    $('paused').hidden = !paused;
+    $('ready').hidden = paused || blocking || now >= startAt;
     requestAnimationFrame(frame);
   }
-  if (window.innerWidth < 760) { $('panel').classList.add('collapsed'); $('help').classList.remove('open'); }
+  if (window.innerWidth >= 900 && !load('arena-seen-help', false)) { $('help').classList.add('open'); store('arena-seen-help', true); }
   newRound();
   requestAnimationFrame(frame);
 
-  // small hook for automated checks
-  window.__arena = { get sim() { return sim; }, get bot() { return bot; }, settings: settings, newRound: newRound };
+  window.__arena = { get sim() { return sim; }, get bot() { return bot; }, settings: settings, tour: function () { return tour; }, newRound: newRound };
 })();

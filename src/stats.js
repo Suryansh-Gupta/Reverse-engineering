@@ -250,6 +250,90 @@
       }
     }
   },
+  "bows": {
+    "stone": {
+      "damage": 15,
+      "building": 2,
+      "speed": 75,
+      "reload": 1.3,
+      "wood": 5
+    },
+    "golden": {
+      "damage": 18,
+      "building": 3,
+      "speed": 75,
+      "reload": 1.3,
+      "wood": 6
+    },
+    "ruby": {
+      "damage": 22,
+      "building": 4,
+      "speed": 70,
+      "reload": 1.2,
+      "wood": 7
+    },
+    "amethyst": {
+      "damage": 28,
+      "building": 5,
+      "speed": 70,
+      "reload": 1.2,
+      "wood": 8
+    },
+    "sapphire": {
+      "damage": 32,
+      "building": 6,
+      "speed": 65,
+      "reload": 1.1,
+      "wood": 10
+    }
+  },
+  "shields": {
+    "stone": {
+      "protection": 0.5,
+      "damage": 1,
+      "building": 0,
+      "speed": 70,
+      "reload": 0.5,
+      "range": 30,
+      "knockback": 140
+    },
+    "golden": {
+      "protection": 0.55,
+      "damage": 2,
+      "building": 1,
+      "speed": 70,
+      "reload": 0.5,
+      "range": 30,
+      "knockback": 140
+    },
+    "ruby": {
+      "protection": 0.6,
+      "damage": 3,
+      "building": 1,
+      "speed": 65,
+      "reload": 0.5,
+      "range": 30,
+      "knockback": 140
+    },
+    "amethyst": {
+      "protection": 0.65,
+      "damage": 4,
+      "building": 1,
+      "speed": 65,
+      "reload": 0.5,
+      "range": 30,
+      "knockback": 145
+    },
+    "sapphire": {
+      "protection": 0.7,
+      "damage": 6,
+      "building": 2,
+      "speed": 60,
+      "reload": 0.5,
+      "range": 30,
+      "knockback": 145
+    }
+  },
   "spikes": {
     "wooden": {
       "hp": 200,
@@ -372,6 +456,103 @@
         "stone": 25,
         "gold": 30
       }
+    }
+  },
+  "doors": {
+    "wooden": {
+      "hp": 200,
+      "max": 6,
+      "speed": 60,
+      "cost": {
+        "wood": 20,
+        "stone": 0,
+        "gold": 0
+      }
+    },
+    "stone": {
+      "hp": 300,
+      "max": 6,
+      "speed": 60,
+      "cost": {
+        "wood": 0,
+        "stone": 20,
+        "gold": 0
+      }
+    },
+    "golden": {
+      "hp": 400,
+      "max": 6,
+      "speed": 60,
+      "cost": {
+        "wood": 20,
+        "stone": 0,
+        "gold": 20
+      }
+    },
+    "ruby": {
+      "hp": 500,
+      "max": 6,
+      "speed": 60,
+      "cost": {
+        "wood": 20,
+        "stone": 20,
+        "gold": 20
+      }
+    },
+    "amethyst": {
+      "hp": 600,
+      "max": 6,
+      "speed": 60,
+      "cost": {
+        "wood": 10,
+        "stone": 30,
+        "gold": 40
+      }
+    },
+    "sapphire": {
+      "hp": 800,
+      "max": 6,
+      "speed": 60,
+      "cost": {
+        "wood": 10,
+        "stone": 50,
+        "gold": 60
+      }
+    }
+  },
+  "pads": {
+    "boost": {
+      "hp": 100,
+      "max": 10,
+      "speed": 60,
+      "cost": {
+        "wood": 30,
+        "stone": 30,
+        "gold": 100
+      }
+    },
+    "trap": {
+      "hp": 160,
+      "max": 4,
+      "speed": 60,
+      "cost": {
+        "wood": 20,
+        "stone": 40,
+        "gold": 50
+      },
+      "damage": 40
+    },
+    "heal": {
+      "hp": 500,
+      "max": 1,
+      "speed": 60,
+      "cost": {
+        "wood": 60,
+        "stone": 60,
+        "gold": 300
+      },
+      "heal": 10,
+      "reload": 0.6
     }
   },
   "foods": {

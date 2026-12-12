@@ -4,138 +4,191 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Spike Arena Trainer</title>
-<meta name="claude:search" content="A 1v1 top-down practice arena played with keyboard and mouse against a training bot. You swing a melee weapon, eat to heal and place spikes and walls to trap the opponent, with bot difficulty from Easy to Extreme and drill modes for melee or spike traps. A PvP trainer for .io-style survival games, with a flat tile floor and round characters.">
+<meta name="claude:search" content="A 1v1 top-down PvP practice arena played with keyboard and mouse against a training bot. You fight with melee weapons, shields, bows, food, spikes, walls, doors, boost pads and bear traps, wear hats and wings that change your stats, and rebind every key. Tournament mode runs five bots from Easy to Extreme; drill modes isolate melee or spike traps. A trainer for .io-style survival games, drawn as flat cartoon characters on a grass arena.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap">
 <style>
+/* Layout: full-screen game canvas; HUD pinned to the four edges; modals centred over it. One fixed look by design. */
 :root {
-  --floor: #e9e4d6; --grid: #d6cfbd; --edge: #2c2a33; --ink: #2c2a33;
-  --me: #3aa6a0; --me-dark: #23706c; --foe: #e2674a; --foe-dark: #9c3f2a;
-  --spike-me: #3aa6a0; --spike-foe: #e2674a; --wall-me: #b79a6a; --wall-foe: #a8775f;
-  --steel: #c9ccd4; --ok: #4f9d4a; --bad: #d23c3c; --heal: #3f8fd6;
-  --panel: rgba(250, 248, 242, 0.94); --panel-border: #2c2a33; --panel-ink: #2c2a33; --muted: #6a6672;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --floor: #23262f; --grid: #2e323d; --edge: #0f1014; --ink: #e8e6df;
-    --me: #46c2ba; --me-dark: #2a827c; --foe: #f07a5c; --foe-dark: #a94a33;
-    --spike-me: #46c2ba; --spike-foe: #f07a5c; --wall-me: #9c855c; --wall-foe: #8f6452;
-    --steel: #9aa0ad; --ok: #63b65d; --bad: #ef5a5a; --heal: #5aa9ee;
-    --panel: rgba(26, 28, 35, 0.94); --panel-border: #4a4f5e; --panel-ink: #e8e6df; --muted: #a09dab;
-  }
-}
-:root[data-theme="dark"] {
-  --floor: #23262f; --grid: #2e323d; --edge: #0f1014; --ink: #e8e6df;
-  --me: #46c2ba; --me-dark: #2a827c; --foe: #f07a5c; --foe-dark: #a94a33;
-  --spike-me: #46c2ba; --spike-foe: #f07a5c; --wall-me: #9c855c; --wall-foe: #8f6452;
-  --steel: #9aa0ad; --ok: #63b65d; --bad: #ef5a5a; --heal: #5aa9ee;
-  --panel: rgba(26, 28, 35, 0.94); --panel-border: #4a4f5e; --panel-ink: #e8e6df; --muted: #a09dab;
+  color-scheme: dark;
+  --ink: #2b2233; --panel: #3a3147; --panel-2: #4a3f5a; --line: #1f1826; --text: #fff8ec; --muted: #cbbfd6;
+  --me: #27b3a6; --foe: #e2573d; --gold: #f2c230; --good: #8fe07a; --bad: #ff6b5a;
+  --font: "Baloo 2", "Trebuchet MS", system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--edge); color: var(--panel-ink);
-  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
-.panel { position: fixed; top: 12px; left: 12px; width: 250px; max-width: calc(100vw - 24px); background: var(--panel);
-  border: 2px solid var(--panel-border); border-radius: 10px; padding: 10px 12px; }
-.panel h1 { font-size: 15px; margin: 0; }
-.panel .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.panel.collapsed .body { display: none; }
-.panel label { display: block; font-size: 12px; color: var(--muted); margin-top: 8px; }
-.panel select { width: 100%; margin-top: 2px; padding: 5px 6px; font: inherit; color: var(--panel-ink);
-  background: transparent; border: 1.5px solid var(--panel-border); border-radius: 6px; }
-.panel select option { color: #222; background: #fff; }
-.panel .check { display: flex; align-items: center; gap: 6px; color: var(--panel-ink); font-size: 13px; }
-button { font: inherit; color: var(--panel-ink); background: transparent; border: 1.5px solid var(--panel-border);
-  border-radius: 6px; padding: 5px 10px; cursor: pointer; }
-button:hover { background: rgba(127, 127, 127, 0.18); }
-.row { display: flex; gap: 8px; margin-top: 10px; }
-.row button { flex: 1; }
-#score { font-weight: 700; font-size: 15px; margin-top: 10px; }
-#tech { color: var(--muted); font-size: 12px; min-height: 17px; }
-.hotbar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; flex-direction: column;
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #4c7a46; color: var(--text); font: 500 15px/1.35 var(--font); }
+canvas#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+button, select, input { font: inherit; color: inherit; }
+.chip, .slot, .modal, .banner, .bar, .note, .hudbtn { background: var(--panel); border: 3px solid var(--line); border-radius: 12px; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.28); }
+
+.tl, .tr, .tc { position: fixed; top: calc(10px + env(safe-area-inset-top, 0px)); display: flex; gap: 8px; }
+.tl { left: calc(12px + env(safe-area-inset-left, 0px)); flex-direction: column; align-items: flex-start; }
+.tr { right: calc(12px + env(safe-area-inset-right, 0px)); flex-direction: column; align-items: flex-end; }
+.tc { left: 50%; transform: translateX(-50%); }
+.res { display: flex; gap: 6px; }
+.chip { display: flex; align-items: center; gap: 6px; padding: 2px 10px 2px 6px; font-weight: 700; min-width: 62px; }
+.chip i { width: 16px; height: 16px; border-radius: 5px; border: 2px solid var(--line); display: inline-block; }
+.bar { position: relative; width: 250px; max-width: 42vw; height: 28px; overflow: hidden; padding: 0; }
+.bar .fill { position: absolute; inset: 0 auto 0 0; background: var(--good); transition: width 0.12s; }
+.bar.foe .fill { background: var(--bad); }
+.bar span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 10px; font-weight: 800;
+  color: #fff; text-shadow: 0 2px 0 var(--line), 0 -1px 0 var(--line), 1px 0 0 var(--line), -1px 0 0 var(--line); }
+.btns { display: flex; gap: 6px; }
+.hudbtn { padding: 3px 12px; font-weight: 700; cursor: pointer; }
+.hudbtn:hover, .slot:hover:not(:disabled), .gear:hover, .keybtn:hover { background: var(--panel-2); }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+#bracket { display: flex; align-items: center; gap: 6px; padding: 4px 10px; background: var(--panel); border: 3px solid var(--line); border-radius: 12px;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.28); font-weight: 700; white-space: nowrap; }
+.stage { padding: 0 9px; border-radius: 8px; background: var(--panel-2); color: var(--muted); }
+.stage.done { background: var(--good); color: var(--ink); }
+.stage.now { background: var(--gold); color: var(--ink); }
+.rounds { margin-left: 6px; color: var(--muted); }
+
+.bottom { position: fixed; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; flex-direction: column;
   align-items: center; gap: 6px; max-width: calc(100vw - 24px); }
-.slots { display: flex; gap: 8px; }
-.slot { width: 76px; padding: 6px 4px; text-align: center; background: var(--panel); border: 2px solid var(--panel-border);
-  border-radius: 10px; cursor: pointer; user-select: none; }
-.slot.active { border-color: var(--me); box-shadow: 0 0 0 2px var(--me); }
-.slot b { display: block; font-size: 13px; }
-.slot span { font-size: 11px; color: var(--muted); }
-#res { background: var(--panel); border: 2px solid var(--panel-border); border-radius: 8px; padding: 3px 10px; font-size: 12px;
-  white-space: pre; }
-.help { position: fixed; top: 12px; right: 12px; width: 290px; max-width: calc(100vw - 24px); background: var(--panel);
-  border: 2px solid var(--panel-border); border-radius: 10px; padding: 10px 14px; display: none; }
-.help.open { display: block; }
-.help h2 { font-size: 14px; margin: 0 0 6px; }
-.help table { border-collapse: collapse; width: 100%; font-size: 13px; }
-.help td { padding: 2px 0; vertical-align: top; }
-.help td:first-child { white-space: nowrap; padding-right: 12px; font-weight: 600; }
-.help p { font-size: 12px; color: var(--muted); margin: 8px 0 0; }
-.banner { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); width: 440px; max-width: calc(100vw - 32px);
-  background: var(--panel); border: 2px solid var(--panel-border); border-radius: 12px; padding: 14px 18px; text-align: center; display: none; }
+.note { padding: 1px 12px; font-size: 14px; color: var(--muted); min-height: 26px; box-shadow: none; }
+.note b { color: var(--text); }
+#slots { display: flex; gap: 7px; }
+.slot { position: relative; width: 70px; height: 70px; padding: 0; cursor: pointer; }
+.slot canvas { width: 48px; height: 48px; display: block; margin: 9px auto 0; }
+.slot .key { position: absolute; top: -9px; left: -7px; background: var(--line); border-radius: 7px; padding: 0 6px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.slot .cnt { position: absolute; right: 5px; bottom: 1px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.slot.active { background: var(--panel-2); border-color: var(--gold); transform: translateY(-5px); }
+.slot:disabled { opacity: 0.45; cursor: default; }
+
+.modal { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 560px; max-width: calc(100vw - 32px); max-height: calc(100% - 40px);
+  overflow: auto; padding: 14px 18px 18px; display: none; z-index: 5; }
+.modal.open { display: block; }
+.modal h2 { margin: 0 0 2px; font-size: 22px; font-weight: 800; }
+.modal h3 { margin: 14px 0 6px; font-size: 16px; font-weight: 700; color: var(--gold); }
+.modal p { margin: 4px 0; color: var(--muted); font-size: 14px; }
+.modal .close { position: absolute; top: 10px; right: 12px; background: var(--panel-2); border: 3px solid var(--line); border-radius: 9px; padding: 0 10px; font-weight: 800; cursor: pointer; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin-top: 8px; }
+.grid2 label { display: block; font-size: 13px; color: var(--muted); }
+select { width: 100%; background: var(--panel-2); border: 3px solid var(--line); border-radius: 9px; padding: 3px 8px; }
+select option { background: #3a3147; color: #fff8ec; }
+.check { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 15px; margin-top: 10px; }
+.primary { background: var(--gold); color: var(--ink); border: 3px solid var(--line); border-radius: 10px; padding: 4px 16px; font-weight: 800; cursor: pointer; margin-top: 14px; }
+.gearGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.gear { background: var(--panel); border: 3px solid var(--line); border-radius: 12px; padding: 6px 6px 8px; cursor: pointer; text-align: center; display: flex; flex-direction: column; align-items: center; }
+.gear canvas { width: 54px; height: 54px; }
+.gear b { font-size: 14px; line-height: 1.15; }
+.gear span { font-size: 12px; color: var(--muted); line-height: 1.2; margin-top: 2px; }
+.gear.on { border-color: var(--gold); background: var(--panel-2); }
+table.keys { width: 100%; border-collapse: collapse; margin-top: 8px; }
+table.keys td { padding: 3px 4px; }
+table.keys td:first-child { color: var(--text); }
+.keybtn { width: 100%; min-width: 96px; background: var(--panel); border: 3px solid var(--line); border-radius: 9px; padding: 1px 8px; font-weight: 700; cursor: pointer; }
+.keybtn.wait { background: var(--gold); color: var(--ink); }
+table.ctl td { padding: 2px 10px 2px 0; vertical-align: top; }
+table.ctl td:first-child { font-weight: 700; white-space: nowrap; }
+
+.banner { position: fixed; left: 50%; top: 20%; transform: translateX(-50%); width: 470px; max-width: calc(100vw - 32px); padding: 12px 18px 14px; text-align: center; display: none; z-index: 4; }
 .banner.open { display: block; }
-.banner h2 { margin: 0 0 4px; font-size: 22px; }
-.banner.won h2 { color: var(--ok); } .banner.lost h2 { color: var(--bad); }
-.banner p { margin: 4px 0; font-size: 13px; }
-.banner .small { color: var(--muted); font-size: 12px; }
-#paused, #ready { position: fixed; left: 50%; top: 45%; transform: translate(-50%, -50%); background: var(--panel);
-  border: 2px solid var(--panel-border); border-radius: 10px; padding: 8px 18px; font-weight: 700; display: none; }
-@media (max-width: 640px) { .slot { width: 64px; } .help { top: auto; bottom: 110px; } }
+.banner h2 { margin: 0; font-size: 28px; font-weight: 800; }
+.banner.won h2 { color: var(--good); } .banner.lost h2 { color: var(--bad); }
+.banner p { margin: 4px 0; } .banner .small { color: var(--muted); font-size: 13px; }
+.center { position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); font-size: 40px; font-weight: 800; color: #fff; pointer-events: none;
+  text-shadow: 0 4px 0 var(--line), 0 -2px 0 var(--line), 2px 0 0 var(--line), -2px 0 0 var(--line); }
+@media (max-width: 760px) {
+  .tc { top: calc(86px + env(safe-area-inset-top, 0px)); } .stage { display: none; } .stage.now { display: inline; }
+  .slot { width: 46px; height: 50px; } .slot canvas { width: 32px; height: 32px; margin-top: 7px; } #slots { gap: 4px; } .slot .key { font-size: 10px; left: -4px; } .slot .cnt { font-size: 10px; }
+  .bar { width: 150px; } .chip { min-width: 0; padding-right: 6px; } .grid2 { grid-template-columns: 1fr; }
+}
 </style>
 </head>
 <body>
 <canvas id="view"></canvas>
 
-<div class="panel" id="panel">
-  <div class="head"><h1>Spike Arena Trainer</h1><button id="panelBtn" title="Show or hide settings">Menu</button></div>
-  <div class="body">
-    <label for="mode">Mode</label><select id="mode"></select>
-    <label for="level">Bot difficulty</label><select id="level"></select>
-    <label for="weapon">Your weapon</label><select id="weapon"></select>
-    <label for="botWeapon">Bot weapon</label><select id="botWeapon"></select>
-    <label for="tier">Gear tier</label><select id="tier"></select>
-    <label class="check"><input type="checkbox" id="infinite"> Unlimited resources</label>
-    <div class="row"><button id="restart">Restart round</button><button id="helpBtn">Controls</button></div>
+<div class="tl">
+  <div class="bar"><div class="fill" id="hpMe"></div><span><b>You</b><b id="hpMeText"></b></span></div>
+  <div class="res">
+    <div class="chip" title="Wood"><i style="background:#9a6b3f"></i><span id="rWood"></span></div>
+    <div class="chip" title="Stone"><i style="background:#9aa3ad"></i><span id="rStone"></span></div>
+    <div class="chip" title="Gold"><i style="background:#f2c230"></i><span id="rGold"></span></div>
+    <div class="chip" title="Food"><i style="background:#d8455a"></i><span id="rFood"></span></div>
   </div>
-  <div id="score"></div>
-  <div id="tech"></div>
+</div>
+<div class="tc"><div id="bracket"></div></div>
+<div class="tr">
+  <div class="bar foe"><div class="fill" id="hpBot"></div><span><b id="botName"></b><b id="hpBotText"></b></span></div>
+  <div class="btns">
+    <button class="hudbtn" id="btn-setup" type="button">Match</button>
+    <button class="hudbtn" id="btn-shop" type="button">Hats</button>
+    <button class="hudbtn" id="btn-keys" type="button">Keys</button>
+    <button class="hudbtn" id="btn-help" type="button">Help</button>
+  </div>
 </div>
 
-<div class="help open" id="help">
-  <h2>Controls</h2>
-  <table>
+<div class="bottom">
+  <div class="note"><b id="gear"></b> <span id="tech"></span></div>
+  <div id="slots"></div>
+</div>
+
+<div class="modal" id="setup">
+  <button class="close" type="button">Close</button>
+  <h2>Match setup</h2>
+  <p>Changing anything here restarts the match.</p>
+  <div class="grid2">
+    <div><label for="mode">Mode</label><select id="mode"></select></div>
+    <div id="levelRow"><label for="level">Bot difficulty</label><select id="level"></select></div>
+    <div><label for="weapon">Weapon</label><select id="weapon"></select></div>
+    <div><label for="secondary">Secondary</label><select id="secondary"></select></div>
+    <div><label for="pad">Pad</label><select id="pad"></select></div>
+    <div><label for="tier">Gear tier</label><select id="tier"></select></div>
+    <div><label for="botGear">Bot loadout</label><select id="botGear"></select></div>
+  </div>
+  <label class="check" for="infinite"><input type="checkbox" id="infinite"> Unlimited resources</label>
+  <label class="check" for="sound"><input type="checkbox" id="sound"> Sound</label>
+  <button class="primary" id="restart" type="button">Restart match</button>
+</div>
+
+<div class="modal" id="shop">
+  <button class="close" type="button">Close</button>
+  <h2>Hats and accessories</h2>
+  <p>Everything is free here. The fight keeps running while this is open, so you can swap mid-round.</p>
+  <h3>Hats</h3><div class="gearGrid" id="hatGrid"></div>
+  <h3>Accessories</h3><div class="gearGrid" id="accGrid"></div>
+</div>
+
+<div class="modal" id="keys">
+  <button class="close" type="button">Close</button>
+  <h2>Keys</h2>
+  <p>Click a key, then press the one you want. Backspace clears it, Escape cancels. The left mouse button always uses the held item; the scroll wheel cycles the hotbar.</p>
+  <table class="keys" id="keyTable"></table>
+  <button class="primary" id="keysReset" type="button">Reset to defaults</button>
+</div>
+
+<div class="modal" id="help">
+  <button class="close" type="button">Close</button>
+  <h2>How to play</h2>
+  <table class="ctl">
     <tr><td>W A S D</td><td>Move</td></tr>
-    <tr><td>Mouse</td><td>Aim. Hold left button to swing or eat; click to place.</td></tr>
-    <tr><td>1</td><td>Weapon</td></tr>
-    <tr><td>2 or Q</td><td>Food</td></tr>
-    <tr><td>3, E or Space</td><td>Spike</td></tr>
-    <tr><td>4 or R</td><td>Wall</td></tr>
-    <tr><td>P</td><td>Pause</td></tr>
-    <tr><td>Enter</td><td>Next round</td></tr>
+    <tr><td>Mouse</td><td>Aim. Hold the left button to swing, shoot or eat. Click to place a building.</td></tr>
+    <tr><td>1 – 7</td><td>Hotbar: weapon, shield or bow, food, wall, spike, door, pad</td></tr>
+    <tr><td>Q · E · Space · R</td><td>Shortcuts for food, secondary, spike and pad</td></tr>
+    <tr><td>B</td><td>Hat shop (the fight keeps running)</td></tr>
+    <tr><td>P · Enter</td><td>Pause · next round</td></tr>
   </table>
-  <p>Spikes only hurt the opponent of whoever placed them. Three spikes around a player leave no way out. After placing, you switch back to your weapon.</p>
+  <p>Spikes hurt only the enemy of whoever placed them, and three around a player leave no way out. Your own doors let you through and block the bot unless one of you is standing in the doorway. A shield cuts damage from the front while it is the held item. After placing a building you switch back to your weapon.</p>
+  <p>Every key can be changed under Keys.</p>
 </div>
 
 <div class="banner" id="banner">
   <h2 id="bannerTitle"></h2>
   <p id="bannerText"></p>
   <p class="small" id="bannerStats"></p>
-  <p class="small">Next round starts shortly. Press Enter to start now.</p>
+  <p class="small" id="bannerNext"></p>
 </div>
-<div id="paused">Paused. Press P to resume.</div>
-<div id="ready">Get ready</div>
-
-<div class="hotbar">
-  <div id="res"></div>
-  <div class="slots">
-    <div class="slot" data-item="weapon"><b>Weapon</b><span>1</span></div>
-    <div class="slot" data-item="food"><b>Food</b><span>2 / Q</span></div>
-    <div class="slot" data-item="spike"><b>Spike</b><span>3 / E · <i id="cntSpike"></i></span></div>
-    <div class="slot" data-item="wall"><b>Wall</b><span>4 / R · <i id="cntWall"></i></span></div>
-  </div>
-</div>
+<div class="center" id="paused" hidden>Paused</div>
+<div class="center" id="ready" hidden>Get ready</div>
 
 <script src="src/stats.js"></script>
 <script src="src/config.js"></script>
 <script src="src/sim.js"></script>
 <script src="src/bot.js"></script>
+<script src="src/art.js"></script>
 <script src="src/main.js"></script>
 </body>
 </html>
