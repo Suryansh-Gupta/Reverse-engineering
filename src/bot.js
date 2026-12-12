@@ -148,7 +148,7 @@
             var pos = sim.placement(me, 'spike', a);
             if (!pos) continue;
             var pd = Math.hypot(pos.x - pex, pos.y - pey);
-            if (pd < foe.r + R - c.placeOverlapTolerance) continue;
+            if (!c.placeOnPlayers && pd < foe.r + R - c.placeOverlapTolerance) continue;
             if (pd <= foe.r + R + 34) cands.push({ a: a, pos: pos });
             var f = sim.freedom(pex, pey, foe.r, pos, 1 - this.i);
             if (!f.escaped && f.cells < bestCells) { bestCells = f.cells; bestA = a; }

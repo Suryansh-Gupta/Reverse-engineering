@@ -21,8 +21,10 @@
     still: 'Drill: standing dummy'
   };
   var DEFAULTS = { mode: 'tournament', level: 'hard', startStage: 'easy', speed: 100, weapon: 'daggers', secondary: 'shield', pad: 'boost', tier: 'sapphire',
-    hat: 'none', acc: 'dark', botGear: 'mirror', infinite: true, sound: true };
+    hat: 'none', acc: 'dark', botGear: 'mirror', infinite: true, sound: true,
+    pins: { hat: ['none', 'marlou', 'clown', 'knight', 'bandage'], acc: ['none', 'dark', 'angel'] } };
   var settings = Object.assign({}, DEFAULTS, load('arena-settings-v4', {}));
+  if (!settings.pins || !settings.pins.hat || !settings.pins.acc) settings.pins = JSON.parse(JSON.stringify(DEFAULTS.pins));
   function saveSettings() { store('arena-settings-v4', settings); }
 
   // Default keys. Two keys per action; change them under Settings.
@@ -34,10 +36,10 @@
   var DEFAULT_KEYS = {
     up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
     weapon: ['Space', 'Digit1'], secondary: ['Digit2', 'KeyE'], food: ['KeyQ', 'Digit3'], wall: ['KeyH', 'Digit4'], spike: ['KeyV', 'Digit5'],
-    door: ['KeyU', 'Digit6'], pad: ['AltLeft', 'Digit7'], shop: ['KeyB', ''], pause: ['KeyP', '']
+    door: ['KeyU', 'Digit6'], pad: ['AltLeft', 'Digit7'], shop: ['KeyC', 'KeyB'], pause: ['KeyP', '']
   };
   var keysFor = JSON.parse(JSON.stringify(DEFAULT_KEYS));
-  (function () { var k = load('arena-keys-v4', null); if (k) for (var a in keysFor) if (Array.isArray(k[a])) keysFor[a] = [k[a][0] || '', k[a][1] || '']; })();
+  (function () { var k = load('arena-keys-v5', null); if (k) for (var a in keysFor) if (Array.isArray(k[a])) keysFor[a] = [k[a][0] || '', k[a][1] || '']; })();
   var actionOf = {};
   function rebuildKeyMap() { actionOf = {}; for (var a in keysFor) keysFor[a].forEach(function (c) { if (c) actionOf[c] = a; }); }
   rebuildKeyMap();
@@ -201,7 +203,7 @@
       var e = sim.events[i];
       if (e.type === 'hurt') {
         floaters.push({ x: e.x + (Math.random() - 0.5) * 26, y: e.y - 38, text: (e.blocked ? 'Blocked -' : '-') + (Math.round(e.amount * 10) / 10), color: e.who === 0 ? '#ff5a5a' : '#ffffff', t: 0.8 });
-        if (e.who === 0 && e.amount > 0) { shake = Math.min(26, shake + (e.source === 'spike' ? 7 : 15)); hitFlash = Math.min(0.55, hitFlash + (e.source === 'spike' ? 0.18 : 0.35)); }
+        if (e.who === 0 && e.amount > 0) { shake = Math.min(26, shake + (e.source === 'spike' ? 7 : 15)); }
         beep(e.source === 'spike' ? 240 : 150, 0.07, 'square', 0.04, 0.6);
       } else if (e.type === 'eat' && e.amount > 0) {
         floaters.push({ x: e.x, y: e.y - 38, text: '+' + Math.round(e.amount), color: '#7dff9a', t: 0.8 });
@@ -227,13 +229,13 @@
         var code = (e.code === 'Backspace' || e.code === 'Delete') ? '' : e.code;
         if (code) for (var a in keysFor) keysFor[a] = keysFor[a].map(function (c) { return c === code ? '' : c; });
         keysFor[rebinding.action][rebinding.index] = code;
-        store('arena-keys-v4', keysFor); rebuildKeyMap();
+        store('arena-keys-v5', keysFor); rebuildKeyMap();
       }
       rebinding = null; renderKeys(); buildHotbar(); updateHud(true);
       return;
     }
     if (e.code === 'Escape') { closeModals(); return; }
-    if (e.target && /SELECT|INPUT/.test(e.target.tagName)) return;
+    if (e.target && /SELECT|INPUT|TEXTAREA/.test(e.target.tagName)) return;
     var act = actionOf[e.code];
     if (e.code === 'Enter' && (sim.over || tour.state !== 'playing')) { advance(); return; }
     if (!act) return;
@@ -308,6 +310,7 @@
     [['quickHats', TR.HATS, 'hat'], ['quickWings', TR.ACCESSORIES, 'acc']].forEach(function (cfg) {
       var row = $(cfg[0]); row.innerHTML = '';
       Object.keys(cfg[1]).forEach(function (id) {
+        if (settings.pins[cfg[2]].indexOf(id) < 0 && settings[cfg[2]] !== id) return;
         var b = document.createElement('button'); b.type = 'button'; b.className = 'qbtn' + (settings[cfg[2]] === id ? ' on' : '');
         b.title = cfg[1][id].name + (cfg[1][id].note ? ': ' + cfg[1][id].note : ''); b.setAttribute('aria-label', cfg[1][id].name);
         var cv = document.createElement('canvas'); cv.width = cv.height = 64; Art.icon(cv, cfg[2], { id: id }); b.appendChild(cv);
@@ -327,16 +330,25 @@
       var grid = $(cfg[0]); grid.innerHTML = '';
       Object.keys(cfg[1]).forEach(function (id) {
         var it = cfg[1][id], b = document.createElement('button');
-        b.type = 'button'; b.className = 'gear' + (settings[cfg[2]] === id ? ' on' : '');
+        b.type = 'button'; b.className = 'gear' + (settings[cfg[2]] === id ? ' on' : '') + (settings.pins[cfg[2]].indexOf(id) >= 0 ? ' pinned' : '');
         var cv = document.createElement('canvas'); cv.width = cv.height = 96; Art.icon(cv, cfg[2], { id: id });
         var n = document.createElement('b'); n.textContent = it.name;
         var d = document.createElement('span'); d.textContent = it.note || 'No effect';
         b.appendChild(cv); b.appendChild(n); b.appendChild(d);
-        b.addEventListener('click', function () {
+        var wear = function (ev) {
+          if (ev) ev.preventDefault();
           settings[cfg[2]] = id; saveSettings();
           sim.setGear(0, settings.hat, settings.acc);
           if (settings.botGear === 'mirror') sim.setGear(1, settings.hat, settings.acc);
           renderShop(); updateHud(true);
+        };
+        b.addEventListener('dblclick', wear);
+        b.addEventListener('contextmenu', wear);
+        b.addEventListener('click', function (ev) {
+          if (ev.detail > 1) return; // second click of a double-click
+          var pins = settings.pins[cfg[2]], at = pins.indexOf(id);
+          if (at >= 0) pins.splice(at, 1); else pins.push(id);
+          saveSettings(); renderQuick(); b.classList.toggle('pinned', at < 0);
         });
         grid.appendChild(b);
       });
@@ -356,7 +368,34 @@
       t.appendChild(tr);
     });
   }
-  $('keysReset').addEventListener('click', function () { keysFor = JSON.parse(JSON.stringify(DEFAULT_KEYS)); store('arena-keys-v4', keysFor); rebuildKeyMap(); renderKeys(); buildHotbar(); updateHud(true); });
+  // Import a settings export from the game. The export names each action by its default key, so only
+  // the actions the player has confirmed are certain; the rest are best guesses and are listed as such.
+  var EXPORT_ACTIONS = { _1: ['weapon', true], _2: ['secondary', true], b: ['food', true], h: ['spike', true], p: ['pad', false], v: ['wall', false], u: ['door', false] };
+  function codeFromKeyCode(n) {
+    if (n >= 65 && n <= 90) return 'Key' + String.fromCharCode(n);
+    if (n >= 48 && n <= 57) return 'Digit' + (n - 48);
+    if (n >= 96 && n <= 105) return 'Numpad' + (n - 96);
+    if (n >= 112 && n <= 123) return 'F' + (n - 111);
+    var M = { 8: 'Backspace', 9: 'Tab', 13: 'Enter', 16: 'ShiftLeft', 17: 'ControlLeft', 18: 'AltLeft', 20: 'CapsLock', 32: 'Space', 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown',
+      186: 'Semicolon', 187: 'Equal', 188: 'Comma', 189: 'Minus', 190: 'Period', 191: 'Slash', 192: 'Backquote', 219: 'BracketLeft', 220: 'Backslash', 221: 'BracketRight', 222: 'Quote' };
+    return M[n] || '';
+  }
+  function importKeys(text) {
+    var data; try { data = JSON.parse(text); } catch (e) { return 'That is not valid JSON. Paste the whole export.'; }
+    var kb = data && data.keybinds; if (!kb) return 'No "keybinds" section in that text.';
+    var sure = [], guess = [], skipped = [];
+    Object.keys(kb).forEach(function (k) {
+      var m = EXPORT_ACTIONS[k], code = codeFromKeyCode(+kb[k][0]);
+      if (!m || !code) { skipped.push(kb[k][1] || k); return; }
+      for (var a in keysFor) keysFor[a] = keysFor[a].map(function (c) { return c === code ? '' : c; });
+      keysFor[m[0]][0] = code;
+      (m[1] ? sure : guess).push(keyName(code) + ' = ' + m[0]);
+    });
+    store('arena-keys-v5', keysFor); rebuildKeyMap(); renderKeys(); buildHotbar(); updateHud(true);
+    return 'Set: ' + sure.join(', ') + (guess.length ? '. Guessed (check these): ' + guess.join(', ') : '') + (skipped.length ? '. Not used here: ' + skipped.join(', ') : '') + '.';
+  }
+  $('keyImportBtn').addEventListener('click', function () { $('keyImportMsg').textContent = importKeys($('keyImport').value); });
+  $('keysReset').addEventListener('click', function () { keysFor = JSON.parse(JSON.stringify(DEFAULT_KEYS)); store('arena-keys-v5', keysFor); rebuildKeyMap(); renderKeys(); buildHotbar(); updateHud(true); });
 
   // ---------- drawing ----------
   var W = 0, H = 0, DPR = 1, zoom = 1;

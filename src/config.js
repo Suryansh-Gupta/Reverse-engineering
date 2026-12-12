@@ -18,7 +18,7 @@
     meleeArcDeg: 110,        // GUESS: total width of a swing
     meleeReachBonus: 8,      // GUESS: added to the weapon's wiki range
     hitDelay: 0.08,          // GUESS: seconds between click and the hit landing
-    knockbackScale: 3.0,     // GUESS: wiki knockback -> px per second impulse
+    knockbackScale: 0,       // player report: weapon hits do not push players in the real game (wiki lists a knockback stat; unused)
     knockbackDecay: 7,       // GUESS
 
     arrowSpeed: 950,         // GUESS: px per second
@@ -26,12 +26,13 @@
     arrowRadius: 7,          // GUESS
     shieldArcDeg: 150,       // GUESS: a shield blocks hits arriving within this arc of where you face
 
-    spikeRadius: 38,         // GUESS
+    spikeRadius: 31,         // from the player's recording: a spike's body is about a player wide
     wallRadius: 40,          // GUESS
     doorRadius: 40,          // GUESS
     padRadius: 34,           // GUESS
     placeGap: 4,             // GUESS: gap between you and what you place
-    placeOverlapTolerance: 8,// GUESS: how far a new solid building may overlap a player
+    placeOverlapTolerance: 8,// unused while placeOnPlayers is on
+    placeOnPlayers: true,    // player report: buildings can be placed right onto players
     spikeTick: 0.15,         // WIKI: spike page trivia says 0.15s, the info card says 0.1s
     spikeContactMargin: 6,   // GUESS: how close counts as touching a spike
     buildReload: 0.1,        // WIKI: spike reload

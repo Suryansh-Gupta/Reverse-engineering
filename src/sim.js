@@ -169,7 +169,7 @@
       var dx = b.x - x, dy = b.y - y, rr = b.r + R - 1;
       if (dx * dx + dy * dy < rr * rr) return null;
     }
-    if (kind !== 'pad') {
+    if (kind !== 'pad' && !c.placeOnPlayers) {
       for (var k = 0; k < 2; k++) {
         var q = this.players[k];
         if (!q.alive) continue;
