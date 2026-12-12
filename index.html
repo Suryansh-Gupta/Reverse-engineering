@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spike Arena Trainer</title>
+<style>
+:root {
+  --floor: #e9e4d6; --grid: #d6cfbd; --edge: #2c2a33; --ink: #2c2a33;
+  --me: #3aa6a0; --me-dark: #23706c; --foe: #e2674a; --foe-dark: #9c3f2a;
+  --spike-me: #3aa6a0; --spike-foe: #e2674a; --wall-me: #b79a6a; --wall-foe: #a8775f;
+  --steel: #c9ccd4; --ok: #4f9d4a; --bad: #d23c3c; --heal: #3f8fd6;
+  --panel: rgba(250, 248, 242, 0.94); --panel-border: #2c2a33; --panel-ink: #2c2a33; --muted: #6a6672;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --floor: #23262f; --grid: #2e323d; --edge: #0f1014; --ink: #e8e6df;
+    --me: #46c2ba; --me-dark: #2a827c; --foe: #f07a5c; --foe-dark: #a94a33;
+    --spike-me: #46c2ba; --spike-foe: #f07a5c; --wall-me: #9c855c; --wall-foe: #8f6452;
+    --steel: #9aa0ad; --ok: #63b65d; --bad: #ef5a5a; --heal: #5aa9ee;
+    --panel: rgba(26, 28, 35, 0.94); --panel-border: #4a4f5e; --panel-ink: #e8e6df; --muted: #a09dab;
+  }
+}
+:root[data-theme="dark"] {
+  --floor: #23262f; --grid: #2e323d; --edge: #0f1014; --ink: #e8e6df;
+  --me: #46c2ba; --me-dark: #2a827c; --foe: #f07a5c; --foe-dark: #a94a33;
+  --spike-me: #46c2ba; --spike-foe: #f07a5c; --wall-me: #9c855c; --wall-foe: #8f6452;
+  --steel: #9aa0ad; --ok: #63b65d; --bad: #ef5a5a; --heal: #5aa9ee;
+  --panel: rgba(26, 28, 35, 0.94); --panel-border: #4a4f5e; --panel-ink: #e8e6df; --muted: #a09dab;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--edge); color: var(--panel-ink);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+.panel { position: fixed; top: 12px; left: 12px; width: 250px; max-width: calc(100vw - 24px); background: var(--panel);
+  border: 2px solid var(--panel-border); border-radius: 10px; padding: 10px 12px; }
+.panel h1 { font-size: 15px; margin: 0; }
+.panel .head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.panel.collapsed .body { display: none; }
+.panel label { display: block; font-size: 12px; color: var(--muted); margin-top: 8px; }
+.panel select { width: 100%; margin-top: 2px; padding: 5px 6px; font: inherit; color: var(--panel-ink);
+  background: transparent; border: 1.5px solid var(--panel-border); border-radius: 6px; }
+.panel select option { color: #222; background: #fff; }
+.panel .check { display: flex; align-items: center; gap: 6px; color: var(--panel-ink); font-size: 13px; }
+button { font: inherit; color: var(--panel-ink); background: transparent; border: 1.5px solid var(--panel-border);
+  border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+button:hover { background: rgba(127, 127, 127, 0.18); }
+.row { display: flex; gap: 8px; margin-top: 10px; }
+.row button { flex: 1; }
+#score { font-weight: 700; font-size: 15px; margin-top: 10px; }
+#tech { color: var(--muted); font-size: 12px; min-height: 17px; }
+.hotbar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; flex-direction: column;
+  align-items: center; gap: 6px; max-width: calc(100vw - 24px); }
+.slots { display: flex; gap: 8px; }
+.slot { width: 76px; padding: 6px 4px; text-align: center; background: var(--panel); border: 2px solid var(--panel-border);
+  border-radius: 10px; cursor: pointer; user-select: none; }
+.slot.active { border-color: var(--me); box-shadow: 0 0 0 2px var(--me); }
+.slot b { display: block; font-size: 13px; }
+.slot span { font-size: 11px; color: var(--muted); }
+#res { background: var(--panel); border: 2px solid var(--panel-border); border-radius: 8px; padding: 3px 10px; font-size: 12px;
+  white-space: pre; }
+.help { position: fixed; top: 12px; right: 12px; width: 290px; max-width: calc(100vw - 24px); background: var(--panel);
+  border: 2px solid var(--panel-border); border-radius: 10px; padding: 10px 14px; display: none; }
+.help.open { display: block; }
+.help h2 { font-size: 14px; margin: 0 0 6px; }
+.help table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.help td { padding: 2px 0; vertical-align: top; }
+.help td:first-child { white-space: nowrap; padding-right: 12px; font-weight: 600; }
+.help p { font-size: 12px; color: var(--muted); margin: 8px 0 0; }
+.banner { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); width: 440px; max-width: calc(100vw - 32px);
+  background: var(--panel); border: 2px solid var(--panel-border); border-radius: 12px; padding: 14px 18px; text-align: center; display: none; }
+.banner.open { display: block; }
+.banner h2 { margin: 0 0 4px; font-size: 22px; }
+.banner.won h2 { color: var(--ok); } .banner.lost h2 { color: var(--bad); }
+.banner p { margin: 4px 0; font-size: 13px; }
+.banner .small { color: var(--muted); font-size: 12px; }
+#paused, #ready { position: fixed; left: 50%; top: 45%; transform: translate(-50%, -50%); background: var(--panel);
+  border: 2px solid var(--panel-border); border-radius: 10px; padding: 8px 18px; font-weight: 700; display: none; }
+@media (max-width: 640px) { .slot { width: 64px; } .help { top: auto; bottom: 110px; } }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div class="panel" id="panel">
+  <div class="head"><h1>Spike Arena Trainer</h1><button id="panelBtn" title="Show or hide settings">Menu</button></div>
+  <div class="body">
+    <label for="mode">Mode</label><select id="mode"></select>
+    <label for="level">Bot difficulty</label><select id="level"></select>
+    <label for="weapon">Your weapon</label><select id="weapon"></select>
+    <label for="botWeapon">Bot weapon</label><select id="botWeapon"></select>
+    <label for="tier">Gear tier</label><select id="tier"></select>
+    <label class="check"><input type="checkbox" id="infinite"> Unlimited resources</label>
+    <div class="row"><button id="restart">Restart round</button><button id="helpBtn">Controls</button></div>
+  </div>
+  <div id="score"></div>
+  <div id="tech"></div>
+</div>
+
+<div class="help open" id="help">
+  <h2>Controls</h2>
+  <table>
+    <tr><td>W A S D</td><td>Move</td></tr>
+    <tr><td>Mouse</td><td>Aim. Hold left button to swing or eat; click to place.</td></tr>
+    <tr><td>1</td><td>Weapon</td></tr>
+    <tr><td>2 or Q</td><td>Food</td></tr>
+    <tr><td>3, E or Space</td><td>Spike</td></tr>
+    <tr><td>4 or R</td><td>Wall</td></tr>
+    <tr><td>P</td><td>Pause</td></tr>
+    <tr><td>Enter</td><td>Next round</td></tr>
+  </table>
+  <p>Spikes only hurt the opponent of whoever placed them. Three spikes around a player leave no way out. After placing, you switch back to your weapon.</p>
+</div>
+
+<div class="banner" id="banner">
+  <h2 id="bannerTitle"></h2>
+  <p id="bannerText"></p>
+  <p class="small" id="bannerStats"></p>
+  <p class="small">Next round starts shortly. Press Enter to start now.</p>
+</div>
+<div id="paused">Paused. Press P to resume.</div>
+<div id="ready">Get ready</div>
+
+<div class="hotbar">
+  <div id="res"></div>
+  <div class="slots">
+    <div class="slot" data-item="weapon"><b>Weapon</b><span>1</span></div>
+    <div class="slot" data-item="food"><b>Food</b><span>2 / Q</span></div>
+    <div class="slot" data-item="spike"><b>Spike</b><span>3 / E · <i id="cntSpike"></i></span></div>
+    <div class="slot" data-item="wall"><b>Wall</b><span>4 / R · <i id="cntWall"></i></span></div>
+  </div>
+</div>
+
+<script src="src/stats.js"></script>
+<script src="src/config.js"></script>
+<script src="src/sim.js"></script>
+<script src="src/bot.js"></script>
+<script src="src/main.js"></script>
+</body>
+</html>
