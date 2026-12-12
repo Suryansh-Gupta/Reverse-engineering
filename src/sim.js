@@ -70,6 +70,15 @@
       this._makePlayer(0, loadouts[0], A * 0.5 - 280, A * 0.5, 0),
       this._makePlayer(1, loadouts[1], A * 0.5 + 280, A * 0.5, Math.PI)
     ];
+    // Natural cover, mirrored through the centre so neither side is favoured. Solid, cannot be broken.
+    // Layout is my own; the real maps have rocks and bushes that get used as the back of a trap.
+    if (opts.obstacles !== false) {
+      var OB = [[0, -240, 46, 'rock'], [-380, -360, 42, 'bush'], [380, -360, 46, 'rock'], [-600, 0, 42, 'bush'], [-180, -580, 42, 'bush'], [-700, -600, 50, 'rock']];
+      for (var oi = 0; oi < OB.length; oi++) for (var sg = -1; sg <= 1; sg += 2) {
+        this.buildings.push({ id: this.nextId++, kind: OB[oi][3], slot: 'none', owner: -1, tier: 'none', x: A * 0.5 + sg * OB[oi][0], y: A * 0.5 + sg * OB[oi][1], r: OB[oi][2],
+          hp: Infinity, maxHp: Infinity, damage: 0, dir: 0, born: 0, hurt: 0, open: false, ready: 0, lastBoost: [-9, -9], healT: 0 });
+      }
+    }
   }
 
   Sim.prototype._makePlayer = function (idx, lo, x, y, aim) {

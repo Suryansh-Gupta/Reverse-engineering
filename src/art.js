@@ -95,7 +95,23 @@
     }
     g.restore();
   }
+  function rock(g, x, y, r, seed) {
+    g.beginPath();
+    for (var i = 0; i < 9; i++) { var a = i / 9 * 6.2832, rr = r * (0.9 + 0.14 * Math.sin(seed * 3.1 + i * 2.3)); if (i) g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); else g.moveTo(x + rr, y); }
+    g.closePath(); g.fillStyle = '#9b958c'; g.fill(); g.lineWidth = 4; g.strokeStyle = INK; g.stroke();
+    g.beginPath(); g.ellipse(x - r * 0.2, y - r * 0.25, r * 0.42, r * 0.28, -0.5, 0, 6.2832); g.fillStyle = '#b9b3a8'; g.fill();
+  }
+  function bush(g, x, y, r, seed) {
+    for (var i = 0; i < 6; i++) {
+      var a = i / 6 * 6.2832 + seed, cx = x + Math.cos(a) * r * 0.42, cy = y + Math.sin(a) * r * 0.42;
+      g.beginPath(); g.arc(cx, cy, r * 0.56, 0, 6.2832); g.fillStyle = '#3f8f4a'; g.fill(); g.lineWidth = 4; g.strokeStyle = INK; g.stroke();
+    }
+    g.beginPath(); g.arc(x, y, r * 0.66, 0, 6.2832); g.fillStyle = '#3f8f4a'; g.fill();
+    for (var k = 0; k < 4; k++) { var b2 = k * 1.7 + seed; g.beginPath(); g.arc(x + Math.cos(b2) * r * 0.4, y + Math.sin(b2) * r * 0.4, 5, 0, 6.2832); g.fillStyle = '#d8455a'; g.fill(); g.lineWidth = 2; g.stroke(); }
+  }
   function building(g, b, time) {
+    if (b.kind === 'rock') return rock(g, b.x, b.y, b.r, b.id);
+    if (b.kind === 'bush') return bush(g, b.x, b.y, b.r, b.id);
     if (b.kind === 'spike') spike(g, b.x, b.y, b.r, b.tier, b.owner, b.id * 0.7);
     else if (b.kind === 'wall') wall(g, b.x, b.y, b.r, b.tier, b.owner);
     else if (b.kind === 'door') door(g, b.x, b.y, b.r, b.tier, b.owner, b.open);

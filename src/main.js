@@ -100,6 +100,7 @@
   function buildHotbar() {
     var bar = $('slots'), p = sim.players[0];
     bar.innerHTML = '';
+    renderQuick();
     TR.SLOTS.forEach(function (slot, i) {
       var el = document.createElement('button');
       el.className = 'slot'; el.dataset.item = slot; el.type = 'button';
@@ -109,7 +110,7 @@
       else if (slot === 'pad') Art.icon(cv, 'pad', { type: p.padType });
       else Art.icon(cv, slot, { tier: p.tier });
       var key = document.createElement('span'); key.className = 'key';
-      key.textContent = keysFor[slot].filter(Boolean).map(keyName).join(' / ') || '—';
+      key.textContent = keysFor[slot].filter(Boolean).map(keyName)[0] || '—';
       var cnt = document.createElement('span'); cnt.className = 'cnt'; cnt.id = 'cnt-' + slot;
       el.appendChild(cv); el.appendChild(key); el.appendChild(cnt);
       el.title = slotTitle(slot, p);
@@ -302,7 +303,26 @@
   $('speed').addEventListener('input', function () { settings.speed = +$('speed').value; $('speedVal').textContent = settings.speed + '%'; saveSettings(); sim.cfg.speedScale = TR.CONFIG.speedScale * settings.speed / 100; });
   syncSetup();
 
+  // small always-visible rows in the top left: click to swap hat or wings instantly
+  function renderQuick() {
+    [['quickHats', TR.HATS, 'hat'], ['quickWings', TR.ACCESSORIES, 'acc']].forEach(function (cfg) {
+      var row = $(cfg[0]); row.innerHTML = '';
+      Object.keys(cfg[1]).forEach(function (id) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'qbtn' + (settings[cfg[2]] === id ? ' on' : '');
+        b.title = cfg[1][id].name + (cfg[1][id].note ? ': ' + cfg[1][id].note : ''); b.setAttribute('aria-label', cfg[1][id].name);
+        var cv = document.createElement('canvas'); cv.width = cv.height = 64; Art.icon(cv, cfg[2], { id: id }); b.appendChild(cv);
+        b.addEventListener('click', function () {
+          settings[cfg[2]] = id; saveSettings();
+          sim.setGear(0, settings.hat, settings.acc);
+          if (settings.botGear === 'mirror') sim.setGear(1, settings.hat, settings.acc);
+          renderShop(); updateHud(true); b.blur();
+        });
+        row.appendChild(b);
+      });
+    });
+  }
   function renderShop() {
+    renderQuick();
     [['hatGrid', TR.HATS, 'hat'], ['accGrid', TR.ACCESSORIES, 'acc']].forEach(function (cfg) {
       var grid = $(cfg[0]); grid.innerHTML = '';
       Object.keys(cfg[1]).forEach(function (id) {
@@ -378,9 +398,9 @@
     }
     for (i = 0; i < sim.buildings.length; i++) {
       var hb = sim.buildings[i];
-      if (hb.hp >= hb.maxHp) continue;
+      if (hb.owner < 0 || flat[hb.kind]) continue;
       ctx.fillStyle = Art.INK; ctx.fillRect(hb.x - 22, hb.y + hb.r + 4, 44, 7);
-      ctx.fillStyle = '#8fe07a'; ctx.fillRect(hb.x - 20, hb.y + hb.r + 6, 40 * Math.max(0, hb.hp / hb.maxHp), 3);
+      ctx.fillStyle = '#c9d63a'; ctx.fillRect(hb.x - 20, hb.y + hb.r + 6, 40 * Math.max(0, hb.hp / hb.maxHp), 3);
     }
 
     // placement preview
@@ -426,6 +446,18 @@
       ctx.lineWidth = 5; ctx.strokeStyle = Art.INK; ctx.stroke(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#ffffff'; ctx.stroke();
     }
     if (pendingFlash) { ctx.fillStyle = pendingFlash; ctx.fillRect(0, 0, W, H); }
+    // minimap
+    var mc = $('mini'), mg = mc.getContext('2d'), ms = mc.width / c.arenaSize;
+    mg.clearRect(0, 0, mc.width, mc.height);
+    for (i = 0; i < sim.buildings.length; i++) {
+      var mb = sim.buildings[i];
+      mg.fillStyle = mb.owner < 0 ? '#8d8796' : mb.owner === 0 ? '#27b3a6' : '#e2573d';
+      mg.beginPath(); mg.arc(mb.x * ms, mb.y * ms, Math.max(2.5, mb.r * ms), 0, 6.2832); mg.fill();
+    }
+    for (i = 0; i < 2; i++) {
+      var mp = sim.players[i]; if (!mp.alive) continue;
+      mg.fillStyle = i === 0 ? '#ffffff' : '#ff5a4a'; mg.beginPath(); mg.arc(mp.x * ms, mp.y * ms, 7, 0, 6.2832); mg.fill();
+    }
   }
 
   // ---------- loop ----------
