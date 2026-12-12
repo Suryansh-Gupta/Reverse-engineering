@@ -450,7 +450,7 @@
     if (me.alive && ['spike', 'wall', 'door', 'pad'].indexOf(me.item) >= 0) {
       var aim = Math.atan2(mouse.y - H / 2, mouse.x - W / 2), R = sim.buildRadius(me.item), dd = me.r + R + c.placeGap;
       var ok = !!sim.placement(me, me.item, aim);
-      ctx.beginPath(); ctx.arc(me.x + Math.cos(aim) * dd, me.y + Math.sin(aim) * dd, R, 0, 6.2832);
+      ctx.beginPath(); ctx.arc(me.x + Math.cos(aim) * dd, me.y + Math.sin(aim) * dd, me.item === 'spike' ? c.spikeSpace : R, 0, 6.2832);
       ctx.fillStyle = ok ? 'rgba(255,255,255,0.35)' : 'rgba(255,70,70,0.4)'; ctx.fill();
       ctx.lineWidth = 2.5; ctx.setLineDash([7, 6]); ctx.strokeStyle = ok ? '#ffffff' : '#ff4646'; ctx.stroke(); ctx.setLineDash([]);
     }

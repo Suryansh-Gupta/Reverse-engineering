@@ -168,7 +168,8 @@
     if (x < R || y < R || x > c.arenaSize - R || y > c.arenaSize - R) return null;
     for (var i = 0; i < this.buildings.length; i++) {
       var b = this.buildings[i];
-      var dx = b.x - x, dy = b.y - y, rr = b.r + R - 1;
+      // spikes keep their full outer size apart from each other; everything else uses the solid radius
+      var dx = b.x - x, dy = b.y - y, rr = (kind === 'spike' && b.kind === 'spike') ? c.spikeSpace * 2 - 1 : b.r + R - 1;
       if (dx * dx + dy * dy < rr * rr) return null;
     }
     if (kind !== 'pad' && !c.placeOnPlayers) {
@@ -541,7 +542,7 @@
     // Start from the free cell nearest the centre. The centre itself can be blocked when a building
     // overlaps the player slightly; collision would push them to the nearest open spot.
     var found = false;
-    for (var ring = 0; ring <= 1 && !found; ring++) {
+    for (var ring = 0; ring <= 3 && !found; ring++) {
       var bestD = Infinity, bgx = 0, bgy = 0;
       for (var oy = -ring; oy <= ring; oy++) for (var ox = -ring; ox <= ring; ox++) {
         if (Math.max(Math.abs(ox), Math.abs(oy)) !== ring) continue;
@@ -551,7 +552,8 @@
       if (found) { seen[bgy * N + bgx] = 1; stack.push(bgx, bgy); }
     }
     // nowhere to stand at all: the layout is not one the player can be in, so it is not a trap
-    if (!found) return { escaped: true, cells: 0, blocked: true };
+    // nowhere at all to stand: fully pinned between solids, which is the tightest trap there is
+    if (!found) return { escaped: false, cells: 0, pinned: true };
     while (stack.length) {
       var cy = stack.pop(), cx = stack.pop();
       cells++;

@@ -183,7 +183,7 @@
           // two-spike close: a pair I can place from where I stand that, with what is already
           // behind them (a spike, a wall, the arena edge), leaves no way out
           if (d.double && me.count.spike <= me.spike.max - 2 && cands.length > 1) {
-            var bp = null, bpCells = Infinity, minSep = 2 * R - 1;
+            var bp = null, bpCells = Infinity, minSep = 2 * c.spikeSpace - 1;
             for (var i1 = 0; i1 < cands.length; i1++) for (var i2 = i1 + 1; i2 < cands.length; i2++) {
               var c1 = cands[i1], c2 = cands[i2];
               if (Math.hypot(c1.pos.x - c2.pos.x, c1.pos.y - c2.pos.y) < minSep) continue;
@@ -229,7 +229,7 @@
     if (canBuild && d.double && this.baitT <= 0 && me.count.spike <= me.spike.max - 3 &&
         dist > 78 && dist < 150 && chase > sim.moveSpeed(foe) * 0.55) {
       var away = toFoe + Math.PI, ring = me.r + c.spikeRadius + c.placeGap;
-      var hA = Math.asin(Math.min(1, (c.spikeRadius + 0.6) / ring));
+      var hA = Math.asin(Math.min(1, (c.spikeSpace + 0.6) / ring));
       if (sim.placement(me, 'spike', away - hA) && sim.placement(me, 'spike', away + hA)) {
         var axx = Math.cos(away), ayy = Math.sin(away), nest = ring * Math.cos(hA) - Math.sqrt(Math.pow(foe.r + c.spikeRadius, 2) - Math.pow(c.spikeRadius, 2));
         var s3 = nest - (foe.r + c.spikeRadius);           // where the closing spike goes, along my escape axis
@@ -324,7 +324,7 @@
         dist > 110 && dist < 240 && closing > sim.moveSpeed(foe) * 0.45) {
       this.baitT = 1.2 + (1 - d.bait) * 4 + this.rand() * 1.5;
       if (this.rand() < d.bait + 0.15) {
-        var halfA = Math.asin(Math.min(1, (c.spikeRadius + 0.6) / (me.r + c.spikeRadius + c.placeGap)));
+        var halfA = Math.asin(Math.min(1, (c.spikeSpace + 0.6) / (me.r + c.spikeRadius + c.placeGap)));
         var sideMove = { x: -dy / dist * this.strafeDir, y: dx / dist * this.strafeDir };
         this._note('spike pair in path');
         this.queue.push({ angle: toFoe - halfA + this.aimBias, t: d.actionDelay, move: null });

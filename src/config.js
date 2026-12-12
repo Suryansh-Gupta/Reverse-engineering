@@ -26,7 +26,8 @@
     arrowRadius: 7,          // GUESS
     shieldArcDeg: 150,       // GUESS: a shield blocks hits arriving within this arc of where you face
 
-    spikeRadius: 31,         // from the player's recording: a spike's body is about a player wide
+    spikeRadius: 30,         // MEASURED in the player's recording: the solid body of a spike is about one player wide
+    spikeSpace: 41,          // MEASURED: outer size is ~1.36x a player, and two spikes never sit closer than that (centres ~2.8 player radii apart)
     wallRadius: 40,          // GUESS
     doorRadius: 40,          // GUESS
     padRadius: 34,           // GUESS
