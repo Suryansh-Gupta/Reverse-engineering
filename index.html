@@ -96,6 +96,29 @@ table.keys td:first-child { color: var(--text); }
 table.ctl td { padding: 2px 10px 2px 0; vertical-align: top; }
 table.ctl td:first-child { font-weight: 700; white-space: nowrap; }
 
+/* Hat / wing shop: same arrangement as the game's (tag, preview card + equip on the left, tabs and a 4-wide tile grid with scroll arrows on the right) */
+.modal.shop { width: 860px; background: #b5712f; border: 5px solid #3b2a1c; border-radius: 14px; padding: 26px 22px 22px; overflow: visible; }
+.shopTag { position: absolute; left: -26px; top: 14px; background: #e9bf62; color: #3b2a1c; border: 4px solid #3b2a1c; border-radius: 8px; padding: 2px 14px; font-weight: 800; font-size: 22px; }
+.modal .shopClose { top: -8px; right: -8px; width: 46px; height: 46px; background: #e9bf62; color: #3b2a1c; border: 4px solid #3b2a1c; border-radius: 8px; font-size: 22px; padding: 0; }
+.shopBody { display: grid; grid-template-columns: 220px 1fr; gap: 18px; margin-left: 12px; }
+.shopCard { background: #3b2a1c; border-radius: 12px; padding: 8px; display: flex; flex-direction: column; align-items: center; text-align: center; min-height: 300px; }
+.shopCard canvas { width: 204px; height: 204px; background: #a5612a; border-radius: 8px; }
+.shopCard b { font-size: 20px; margin-top: 6px; } .shopCard span { font-size: 14px; color: #f1dcb4; min-height: 40px; }
+.shopBtn { width: 100%; margin-top: 12px; padding: 10px 0; background: #3b2a1c; color: #fff8ec; border: 0; border-radius: 12px; font-weight: 800; font-size: 15px; cursor: pointer; }
+.shopBtn.go { background: #8fbf2f; color: #24300c; } .shopBtn.alt { margin-top: 8px; padding: 6px 0; background: #6d4423; }
+.shopTabs { display: flex; gap: 8px; margin-left: 4px; }
+.shopTab { background: #8f5524; color: #fff8ec; border: 0; border-radius: 10px 10px 0 0; padding: 8px 18px 6px; font-weight: 800; cursor: pointer; }
+.shopTab.on { background: #9c5f28; box-shadow: inset 0 4px 0 #e9bf62; }
+.shopGridWrap { display: flex; gap: 10px; background: #9c5f28; border-radius: 12px; padding: 10px; }
+.shopGrid { flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; height: 348px; overflow: hidden; scroll-behavior: smooth; align-content: start; }
+.tile { position: relative; aspect-ratio: 1.12; background: #6b6b6b; border: 5px solid #33302e; border-radius: 12px; cursor: pointer; padding: 0; }
+.tile canvas { width: 74%; height: auto; display: block; margin: 4% auto 0; }
+.tile.sel { background: #8a8a8a; } .tile.on { background: #f0a92a; border-color: #3b2a1c; }
+.tile.pinned::after { content: ''; position: absolute; top: -7px; right: -7px; width: 16px; height: 16px; border-radius: 50%; background: #e9bf62; border: 3px solid #3b2a1c; }
+.shopArrows { display: flex; flex-direction: column; justify-content: space-between; }
+.shopArrows button { width: 52px; height: 52px; border-radius: 50%; background: #e9bf62; color: #3b2a1c; border: 4px solid #3b2a1c; font-size: 18px; cursor: pointer; }
+@media (max-width: 760px) { .shopBody { grid-template-columns: 1fr; } .shopCard { min-height: 0; } .shopCard canvas { width: 120px; height: 120px; } .shopGrid { height: 240px; } .shopTag { left: 8px; top: -22px; } }
+
 .banner { position: fixed; left: 50%; top: 20%; transform: translateX(-50%); width: 470px; max-width: calc(100vw - 32px); padding: 12px 18px 14px; text-align: center; display: none; z-index: 4; }
 .banner.open { display: block; }
 .banner h2 { margin: 0; font-size: 28px; font-weight: 800; }
@@ -162,12 +185,21 @@ table.ctl td:first-child { font-weight: 700; white-space: nowrap; }
   <button class="primary" id="restart" type="button">Restart match</button>
 </div>
 
-<div class="modal wide" id="shop">
-  <button class="close" type="button">Close</button>
-  <h2>Hats and wings</h2>
-  <p>Double-click or right-click to wear something. A single click pins or unpins it; pinned items sit in the top-left bar for one-click swaps. The fight keeps running while this is open.</p>
-  <h3>Wings</h3><div class="gearGrid" id="accGrid"></div>
-  <h3>Hats</h3><div class="gearGrid" id="hatGrid"></div>
+<div class="modal shop" id="shop">
+  <div class="shopTag">SHOP</div>
+  <button class="close shopClose" type="button" aria-label="Close">✕</button>
+  <div class="shopBody">
+    <div class="shopLeft">
+      <div class="shopCard"><canvas id="shopPreview" width="240" height="240"></canvas><b id="shopName"></b><span id="shopNote"></span></div>
+      <button class="shopBtn" id="shopEquip" type="button">EQUIP</button>
+      <button class="shopBtn alt" id="shopPin" type="button">PIN</button>
+    </div>
+    <div class="shopRight">
+      <div class="shopTabs"><button type="button" class="shopTab" data-tab="hat">Hats</button><button type="button" class="shopTab" data-tab="acc">Wings</button></div>
+      <div class="shopGridWrap"><div class="shopGrid" id="shopGrid"></div>
+        <div class="shopArrows"><button type="button" id="shopUp" aria-label="Scroll up">▲</button><button type="button" id="shopDown" aria-label="Scroll down">▼</button></div></div>
+    </div>
+  </div>
 </div>
 
 <div class="modal" id="keys">

@@ -31,15 +31,17 @@
   var ACTIONS = [
     ['up', 'Move up'], ['down', 'Move down'], ['left', 'Move left'], ['right', 'Move right'],
     ['weapon', 'Weapon'], ['secondary', 'Shield / bow'], ['food', 'Mushroom Soup'], ['wall', 'Wall'], ['spike', 'Spike'], ['door', 'Door'], ['pad', 'Pad'],
-    ['shop', 'Open hat menu'], ['pause', 'Pause'], ['auto', 'Auto attack on / off']
+    ['shop', 'Open hat shop'], ['wings', 'Open wing shop'], ['auto', 'Auto-attack on / off'], ['attack', 'Attack'], ['pause', 'Pause']
   ];
+  // The player's own bindings, decoded against the game's Settings > Controls list
+  // (defaults there: Secondary P, Booster F, Food B, Spike H, Wall U, Door V, Auto-Attack E, Attack N, Hat Shop C, Wing Shop :).
   var DEFAULT_KEYS = {
     up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
-    weapon: ['Space', 'Digit1'], secondary: ['AltRight', 'Digit2'], food: ['KeyQ', 'Digit3'], wall: ['Digit4', ''], spike: ['KeyV', 'Digit5'],
-    door: ['KeyH', 'Digit6'], pad: ['KeyF', 'Digit7'], shop: ['KeyC', 'KeyB'], pause: ['KeyP', ''], auto: ['KeyE', '']
+    weapon: ['Space', 'Digit1'], secondary: ['AltRight', 'AltLeft'], food: ['KeyQ', 'Digit2'], wall: ['KeyU', ''], spike: ['KeyV', ''],
+    door: ['KeyH', ''], pad: ['KeyF', ''], shop: ['KeyC', ''], wings: ['Slash', ''], auto: ['KeyE', ''], attack: ['KeyN', ''], pause: ['KeyP', '']
   };
   var keysFor = JSON.parse(JSON.stringify(DEFAULT_KEYS));
-  (function () { var k = load('arena-keys-v8', null); if (k) for (var a in keysFor) if (Array.isArray(k[a])) keysFor[a] = [k[a][0] || '', k[a][1] || '']; })();
+  (function () { var k = load('arena-keys-v9', null); if (k) for (var a in keysFor) if (Array.isArray(k[a])) keysFor[a] = [k[a][0] || '', k[a][1] || '']; })();
   var actionOf = {};
   function rebuildKeyMap() { actionOf = {}; for (var a in keysFor) keysFor[a].forEach(function (c) { if (c) actionOf[c] = a; }); }
   rebuildKeyMap();
@@ -230,7 +232,7 @@
         var code = (e.code === 'Backspace' || e.code === 'Delete') ? '' : e.code;
         if (code) for (var a in keysFor) keysFor[a] = keysFor[a].map(function (c) { return c === code ? '' : c; });
         keysFor[rebinding.action][rebinding.index] = code;
-        store('arena-keys-v8', keysFor); rebuildKeyMap();
+        store('arena-keys-v9', keysFor); rebuildKeyMap();
       }
       rebinding = null; renderKeys(); buildHotbar(); updateHud(true);
       return;
@@ -242,7 +244,11 @@
     if (!act) return;
     e.preventDefault();
     if (e.repeat) return;
-    if (act === 'shop') { toggleModal('shop'); return; }
+    if (act === 'shop' || act === 'wings') {
+      var want = act === 'shop' ? 'hat' : 'acc', open = $('shop').classList.contains('open');
+      if (open && shopTab !== want) { shopTab = want; shopSel = null; renderShop(); } else { shopTab = want; shopSel = null; toggleModal('shop'); }
+      return;
+    }
     if (act === 'pause') { paused = !paused; return; }
     if (modalOpen() && !$('shop').classList.contains('open')) return;
     if (act === 'auto') { autoAttack = !autoAttack; updateHud(true); return; }
@@ -265,7 +271,7 @@
   function humanInput() {
     var inp = {
       mx: (held.right ? 1 : 0) - (held.left ? 1 : 0), my: (held.down ? 1 : 0) - (held.up ? 1 : 0),
-      aim: Math.atan2(mouse.y - H / 2, mouse.x - W / 2), select: pendingSelect, use: mouse.down || !!mouse.latch || (autoAttack && sim.players[0].item === 'weapon'),
+      aim: Math.atan2(mouse.y - H / 2, mouse.x - W / 2), select: pendingSelect, use: mouse.down || !!mouse.latch || !!held.attack || (autoAttack && sim.players[0].item === 'weapon'),
       quick: quickLatch || QUICK.filter(function (k) { return held[k]; })[0] || null
     };
     pendingSelect = null; quickLatch = null; mouse.latch = false; // a click shorter than one frame still counts once
@@ -328,36 +334,42 @@
       });
     });
   }
+  var shopTab = 'hat', shopSel = null;
+  function wearGear(kind, id) {
+    settings[kind] = id; saveSettings();
+    sim.setGear(0, settings.hat, settings.acc);
+    if (settings.botGear === 'mirror') sim.setGear(1, settings.hat, settings.acc);
+    renderShop(); updateHud(true);
+  }
   function renderShop() {
     renderQuick();
-    [['hatGrid', TR.HATS, 'hat'], ['accGrid', TR.ACCESSORIES, 'acc']].forEach(function (cfg) {
-      var grid = $(cfg[0]); grid.innerHTML = '';
-      Object.keys(cfg[1]).forEach(function (id) {
-        var it = cfg[1][id], b = document.createElement('button');
-        b.type = 'button'; b.className = 'gear' + (settings[cfg[2]] === id ? ' on' : '') + (settings.pins[cfg[2]].indexOf(id) >= 0 ? ' pinned' : '');
-        var cv = document.createElement('canvas'); cv.width = cv.height = 96; Art.icon(cv, cfg[2], { id: id });
-        var n = document.createElement('b'); n.textContent = it.name;
-        var d = document.createElement('span'); d.textContent = it.note || 'No effect';
-        b.appendChild(cv); b.appendChild(n); b.appendChild(d);
-        var wear = function (ev) {
-          if (ev) ev.preventDefault();
-          settings[cfg[2]] = id; saveSettings();
-          sim.setGear(0, settings.hat, settings.acc);
-          if (settings.botGear === 'mirror') sim.setGear(1, settings.hat, settings.acc);
-          renderShop(); updateHud(true);
-        };
-        b.addEventListener('dblclick', wear);
-        b.addEventListener('contextmenu', wear);
-        b.addEventListener('click', function (ev) {
-          if (ev.detail > 1) return; // second click of a double-click
-          var pins = settings.pins[cfg[2]], at = pins.indexOf(id);
-          if (at >= 0) pins.splice(at, 1); else pins.push(id);
-          saveSettings(); renderQuick(); b.classList.toggle('pinned', at < 0);
-        });
-        grid.appendChild(b);
-      });
+    var list = shopTab === 'hat' ? TR.HATS : TR.ACCESSORIES, grid = $('shopGrid');
+    if (!shopSel || !list[shopSel]) shopSel = settings[shopTab];
+    document.querySelectorAll('.shopTab').forEach(function (t) { t.classList.toggle('on', t.dataset.tab === shopTab); });
+    var keep = grid.scrollTop; grid.innerHTML = '';
+    Object.keys(list).forEach(function (id) {
+      var b = document.createElement('button'); b.type = 'button'; b.title = list[id].name;
+      b.className = 'tile' + (settings[shopTab] === id ? ' on' : '') + (shopSel === id ? ' sel' : '') + (settings.pins[shopTab].indexOf(id) >= 0 ? ' pinned' : '');
+      var cv = document.createElement('canvas'); cv.width = cv.height = 96; Art.icon(cv, shopTab, { id: id }); b.appendChild(cv);
+      b.addEventListener('click', function (ev) { if (ev.detail > 1) return; shopSel = id; renderShop(); });
+      b.addEventListener('dblclick', function () { wearGear(shopTab, id); });
+      b.addEventListener('contextmenu', function (ev) { ev.preventDefault(); shopSel = id; wearGear(shopTab, id); });
+      grid.appendChild(b);
     });
+    grid.scrollTop = keep;
+    var it = list[shopSel], pv = $('shopPreview');
+    pv.getContext('2d').clearRect(0, 0, pv.width, pv.height); Art.icon(pv, shopTab, { id: shopSel });
+    $('shopName').textContent = it.name; $('shopNote').textContent = it.note || 'No effect';
+    var worn = settings[shopTab] === shopSel, eq = $('shopEquip');
+    eq.textContent = worn ? 'EQUIPPED' : 'EQUIP'; eq.classList.toggle('go', !worn);
+    $('shopPin').textContent = settings.pins[shopTab].indexOf(shopSel) >= 0 ? 'UNPIN' : 'PIN';
   }
+  $('shopEquip').addEventListener('click', function () { wearGear(shopTab, shopSel); });
+  $('shopPin').addEventListener('click', function () { var p = settings.pins[shopTab], at = p.indexOf(shopSel); if (at >= 0) p.splice(at, 1); else p.push(shopSel); saveSettings(); renderShop(); });
+  document.querySelectorAll('.shopTab').forEach(function (t) { t.addEventListener('click', function () { shopTab = t.dataset.tab; shopSel = null; $('shopGrid').scrollTop = 0; renderShop(); }); });
+  $('shopUp').addEventListener('click', function () { $('shopGrid').scrollTop -= 232; });
+  $('shopDown').addEventListener('click', function () { $('shopGrid').scrollTop += 232; });
+  $('shopGrid').addEventListener('wheel', function (e) { $('shopGrid').scrollTop += e.deltaY; e.preventDefault(); }, { passive: false });
   function renderKeys() {
     var t = $('keyTable'); t.innerHTML = '';
     ACTIONS.forEach(function (a) {
@@ -374,7 +386,9 @@
   }
   // Import a settings export from the game. The export names each action by its default key, so only
   // the actions the player has confirmed are certain; the rest are best guesses and are listed as such.
-  var EXPORT_ACTIONS = { _1: ['weapon', true], _2: ['secondary', true], b: ['food', true], h: ['spike', true], v: ['door', true] };
+  // export key = the game's default key for that action
+  var EXPORT_ACTIONS = { _1: ['weapon', true], p: ['secondary', true], b: ['food', true], h: ['spike', true], u: ['wall', true], v: ['door', true], f: ['pad', true],
+    e: ['auto', true], n: ['attack', true], c: ['shop', true], ':': ['wings', true] };
   function codeFromKeyCode(n) {
     if (n >= 65 && n <= 90) return 'Key' + String.fromCharCode(n);
     if (n >= 48 && n <= 57) return 'Digit' + (n - 48);
@@ -395,11 +409,11 @@
       keysFor[m[0]][0] = code;
       (m[1] ? sure : guess).push(keyName(code) + ' = ' + m[0]);
     });
-    store('arena-keys-v8', keysFor); rebuildKeyMap(); renderKeys(); buildHotbar(); updateHud(true);
+    store('arena-keys-v9', keysFor); rebuildKeyMap(); renderKeys(); buildHotbar(); updateHud(true);
     return 'Set: ' + sure.join(', ') + (guess.length ? '. Guessed (check these): ' + guess.join(', ') : '') + (skipped.length ? '. Not used here: ' + skipped.join(', ') : '') + '.';
   }
   $('keyImportBtn').addEventListener('click', function () { $('keyImportMsg').textContent = importKeys($('keyImport').value); });
-  $('keysReset').addEventListener('click', function () { keysFor = JSON.parse(JSON.stringify(DEFAULT_KEYS)); store('arena-keys-v8', keysFor); rebuildKeyMap(); renderKeys(); buildHotbar(); updateHud(true); });
+  $('keysReset').addEventListener('click', function () { keysFor = JSON.parse(JSON.stringify(DEFAULT_KEYS)); store('arena-keys-v9', keysFor); rebuildKeyMap(); renderKeys(); buildHotbar(); updateHud(true); });
 
   // ---------- drawing ----------
   var W = 0, H = 0, DPR = 1, zoom = 1;
@@ -407,7 +421,7 @@
     DPR = Math.min(2, window.devicePixelRatio || 1);
     W = window.innerWidth; H = window.innerHeight;
     canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
-    zoom = Math.max(0.45, Math.min(1.3, Math.min(W / 1200, H / 740)));
+    zoom = Math.max(0.6, Math.min(1.75, Math.min(W / 1200, H / 740) * 1.3)); // MEASURED in the live game: player radius is 40 px at 1280x760
   }
   window.addEventListener('resize', resize);
   resize();

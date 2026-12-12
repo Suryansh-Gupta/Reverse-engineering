@@ -73,7 +73,7 @@
     // Natural cover, mirrored through the centre so neither side is favoured. Solid, cannot be broken.
     // Layout is my own; the real maps have rocks and trees that get used as the back of a trap.
     if (opts.obstacles !== false) {
-      var OB = [[0, -300, 72, 'rock'], [-430, -390, 84, 'tree'], [430, -400, 72, 'rock'], [-640, 0, 84, 'tree'], [-200, -670, 84, 'tree'], [-740, -640, 72, 'rock']];
+      var OB = [[0, -260, 50, 'rock'], [-380, -340, 44, 'tree'], [380, -360, 50, 'rock'], [-560, 0, 44, 'tree'], [-180, -600, 44, 'tree'], [-660, -560, 50, 'rock']]; // sizes MEASURED in the live game
       for (var oi = 0; oi < OB.length; oi++) for (var sg = -1; sg <= 1; sg += 2) {
         this.buildings.push({ id: this.nextId++, kind: OB[oi][3], slot: 'none', owner: -1, tier: 'none', x: A * 0.5 + sg * OB[oi][0], y: A * 0.5 + sg * OB[oi][1], r: OB[oi][2],
           hp: Infinity, maxHp: Infinity, damage: 0, dir: 0, born: 0, hurt: 0, open: false, ready: 0, lastBoost: [-9, -9], healT: 0 });

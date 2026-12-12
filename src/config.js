@@ -12,7 +12,7 @@
     playerHp: 100,           // WIKI
     playerRadius: 30,        // GUESS
     baseSpeed: 350,          // WIKI: tamer speed in the wiki's own units
-    speedScale: 1.15,        // GUESS: wiki speed units -> px per second
+    speedScale: 0.706,       // MEASURED in the live game: bare-handed walk is ~330 px/s on screen with a 40 px player, i.e. ~8.2 body-radii per second
     moveAccel: 14,           // GUESS: how quickly movement reaches full speed
 
     meleeArcDeg: 110,        // GUESS: total width of a swing

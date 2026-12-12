@@ -54,10 +54,10 @@
   // ---------- buildings ----------
   function spike(g, x, y, r, tier, team, rot) {
     var n = 8, pts = [];
-    r *= 1.37; // measured: the points reach to ~1.36x a player; the solid body is the inner disc
+    r *= 1.55; // MEASURED in the live game: points reach 1.55 player radii; the solid body is ~1.05
     for (var i = 0; i < n * 2; i++) { var a = i * Math.PI / n + (rot || 0), rr = i % 2 ? r * 0.8 : r; pts.push(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
     poly(g, pts); g.fillStyle = STEEL; g.fill(); outline(g);
-    circle(g, x, y, r * 0.7); g.fillStyle = TIER[tier] || TIER.stone; g.fill(); outline(g);
+    circle(g, x, y, r * 0.66); g.fillStyle = TIER[tier] || TIER.stone; g.fill(); outline(g);
     if (team >= 0) { circle(g, x, y, r * 0.24); g.fillStyle = TEAM[team].ring; g.fill(); outline(g, 2); }
   }
   function wall(g, x, y, r, tier, team) {
@@ -104,7 +104,7 @@
   }
   function tree(g, x, y, r, seed) {
     // broad leafy canopy, drawn wider than the trunk you collide with
-    var R = r * 1.3, n = 7, rot = seed * 0.9;
+    var R = r * 1.75, n = 5, rot = seed * 0.9; // five-point canopy about 2.5 player radii across the middle
     for (var pass = 0; pass < 2; pass++) {
       var rr = pass ? R * 0.62 : R;
       g.beginPath();
@@ -313,7 +313,7 @@
     else if (kind === 'bow') { g.translate(-22, 0); g.scale(0.95, 0.95); bow(g, o.tier, 18); }
     else if (kind === 'none') { g.beginPath(); g.moveTo(-12, -12); g.lineTo(12, 12); g.moveTo(12, -12); g.lineTo(-12, 12); g.lineWidth = 5; g.strokeStyle = 'rgba(120,120,130,0.6)'; g.stroke(); }
     else if (kind === 'food') foodIcon(g, 0, 0, 24);
-    else if (kind === 'spike') spike(g, 0, 0, 19, o.tier, -1, 0.3);
+    else if (kind === 'spike') spike(g, 0, 0, 17, o.tier, -1, 0.3);
     else if (kind === 'wall') wall(g, 0, 0, 23, o.tier, -1);
     else if (kind === 'door') door(g, 0, 0, 25, o.tier, -1, false);
     else if (kind === 'pad') pad(g, 0, 0, 24, o.type, -1, -0.5, true, 0);
