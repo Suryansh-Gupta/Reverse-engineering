@@ -72,7 +72,7 @@
   var tour = { stage: Math.max(0, TR.LEVELS.indexOf(settings.startStage)), wins: 0, losses: 0, state: 'playing' }; // state: playing | won | out
   var ROUNDS_TO_WIN = 2;
   var held = {}, mouse = { x: 0, y: 0, down: false }, pendingSelect = null, quickLatch = null, autoAttack = false;
-  var QUICK = ['spike', 'wall', 'door', 'pad', 'food'];
+  var QUICK = []; // player: the key only selects; a click places or eats
 
   function pick(arr, rnd) { return arr[Math.floor(rnd() * arr.length)]; }
   function botLoadout() {
