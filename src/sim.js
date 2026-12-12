@@ -303,6 +303,19 @@
       var sel = inp.select;
       if (sel && sel !== p.item && (sel === 'weapon' || sel === 'food' || BUILD_KINDS[sel] || (sel === 'secondary' && p.secondaryType !== 'none'))) p.item = sel;
 
+      // quick use: the bound key itself places the building or eats, toward the cursor, without
+      // taking the weapon out of your hand (seen in the player's recording: spikes appear while daggers stay held)
+      var quick = inp.quick;
+      if (quick && BUILD_KINDS[quick]) {
+        if (p.cd.build <= 0 && this._place(p, quick)) p.cd.build = c.buildReload;
+      } else if (quick === 'food' && p.cd.food <= 0 && p.hp < c.playerHp && (p.infinite || p.res.food >= p.food.cost)) {
+        if (!p.infinite) p.res.food -= p.food.cost;
+        var qb = p.hp;
+        p.hp = Math.min(c.playerHp, p.hp + p.food.heal);
+        p.stats.healed += p.hp - qb;
+        p.cd.food = p.food.reload;
+        this.events.push({ type: 'eat', who: i, x: p.x, y: p.y, amount: p.hp - qb });
+      }
       var use = !!inp.use, pressed = use && !p.prevUse;
       p.prevUse = use;
       if (p.item === 'weapon') {

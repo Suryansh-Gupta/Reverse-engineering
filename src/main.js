@@ -31,15 +31,15 @@
   var ACTIONS = [
     ['up', 'Move up'], ['down', 'Move down'], ['left', 'Move left'], ['right', 'Move right'],
     ['weapon', 'Weapon'], ['secondary', 'Shield / bow'], ['food', 'Soup'], ['wall', 'Wall'], ['spike', 'Spike'], ['door', 'Door'], ['pad', 'Pad'],
-    ['shop', 'Open hat shop'], ['pause', 'Pause']
+    ['shop', 'Open hat menu'], ['pause', 'Pause'], ['auto', 'Auto attack on / off']
   ];
   var DEFAULT_KEYS = {
     up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
     weapon: ['Space', 'Digit1'], secondary: ['ControlLeft', 'Digit2'], food: ['KeyQ', 'Digit3'], wall: ['Digit4', ''], spike: ['KeyV', 'Digit5'],
-    door: ['KeyH', 'Digit6'], pad: ['KeyF', 'Digit7'], shop: ['KeyC', 'KeyB'], pause: ['KeyP', '']
+    door: ['KeyH', 'Digit6'], pad: ['KeyF', 'Digit7'], shop: ['KeyC', 'KeyB'], pause: ['KeyP', ''], auto: ['KeyE', '']
   };
   var keysFor = JSON.parse(JSON.stringify(DEFAULT_KEYS));
-  (function () { var k = load('arena-keys-v6', null); if (k) for (var a in keysFor) if (Array.isArray(k[a])) keysFor[a] = [k[a][0] || '', k[a][1] || '']; })();
+  (function () { var k = load('arena-keys-v7', null); if (k) for (var a in keysFor) if (Array.isArray(k[a])) keysFor[a] = [k[a][0] || '', k[a][1] || '']; })();
   var actionOf = {};
   function rebuildKeyMap() { actionOf = {}; for (var a in keysFor) keysFor[a].forEach(function (c) { if (c) actionOf[c] = a; }); }
   rebuildKeyMap();
@@ -71,7 +71,8 @@
   var score = [0, 0];                      // free duel / drill running score
   var tour = { stage: Math.max(0, TR.LEVELS.indexOf(settings.startStage)), wins: 0, losses: 0, state: 'playing' }; // state: playing | won | out
   var ROUNDS_TO_WIN = 2;
-  var held = {}, mouse = { x: 0, y: 0, down: false }, pendingSelect = null;
+  var held = {}, mouse = { x: 0, y: 0, down: false }, pendingSelect = null, quickLatch = null, autoAttack = false;
+  var QUICK = ['spike', 'wall', 'door', 'pad', 'food'];
 
   function pick(arr, rnd) { return arr[Math.floor(rnd() * arr.length)]; }
   function botLoadout() {
@@ -146,7 +147,7 @@
     $('hpMe').style.width = Math.max(0, p.hp) + '%'; $('hpMeText').textContent = Math.ceil(p.hp);
     $('hpBot').style.width = Math.max(0, q.hp) + '%'; $('hpBotText').textContent = Math.ceil(q.hp);
     $('botName').textContent = 'Bot · ' + TR.DIFFICULTY[currentLevel()].label;
-    $('tech').textContent = bot.technique ? 'Bot: ' + bot.technique : '';
+    $('tech').textContent = (autoAttack ? 'Auto attack on · ' : '') + (bot.technique ? 'Bot: ' + bot.technique : '');
     $('gear').textContent = TR.HATS[p.hat].name + ' · ' + TR.ACCESSORIES[p.acc].name;
   }
 
@@ -229,7 +230,7 @@
         var code = (e.code === 'Backspace' || e.code === 'Delete') ? '' : e.code;
         if (code) for (var a in keysFor) keysFor[a] = keysFor[a].map(function (c) { return c === code ? '' : c; });
         keysFor[rebinding.action][rebinding.index] = code;
-        store('arena-keys-v6', keysFor); rebuildKeyMap();
+        store('arena-keys-v7', keysFor); rebuildKeyMap();
       }
       rebinding = null; renderKeys(); buildHotbar(); updateHud(true);
       return;
@@ -244,8 +245,10 @@
     if (act === 'shop') { toggleModal('shop'); return; }
     if (act === 'pause') { paused = !paused; return; }
     if (modalOpen() && !$('shop').classList.contains('open')) return;
+    if (act === 'auto') { autoAttack = !autoAttack; updateHud(true); return; }
     held[act] = true;
-    if (TR.SLOTS.indexOf(act) >= 0) pendingSelect = act;
+    if (QUICK.indexOf(act) >= 0) quickLatch = act; // these act at once, weapon stays in hand
+    else if (TR.SLOTS.indexOf(act) >= 0) pendingSelect = act;
   });
   window.addEventListener('keyup', function (e) { var act = actionOf[e.code]; if (act) held[act] = false; });
   window.addEventListener('blur', function () { held = {}; mouse.down = false; });
@@ -262,9 +265,10 @@
   function humanInput() {
     var inp = {
       mx: (held.right ? 1 : 0) - (held.left ? 1 : 0), my: (held.down ? 1 : 0) - (held.up ? 1 : 0),
-      aim: Math.atan2(mouse.y - H / 2, mouse.x - W / 2), select: pendingSelect, use: mouse.down || !!mouse.latch
+      aim: Math.atan2(mouse.y - H / 2, mouse.x - W / 2), select: pendingSelect, use: mouse.down || !!mouse.latch || (autoAttack && sim.players[0].item === 'weapon'),
+      quick: quickLatch || QUICK.filter(function (k) { return held[k]; })[0] || null
     };
-    pendingSelect = null; mouse.latch = false; // a click shorter than one frame still counts once
+    pendingSelect = null; quickLatch = null; mouse.latch = false; // a click shorter than one frame still counts once
     return inp;
   }
 
@@ -391,11 +395,11 @@
       keysFor[m[0]][0] = code;
       (m[1] ? sure : guess).push(keyName(code) + ' = ' + m[0]);
     });
-    store('arena-keys-v6', keysFor); rebuildKeyMap(); renderKeys(); buildHotbar(); updateHud(true);
+    store('arena-keys-v7', keysFor); rebuildKeyMap(); renderKeys(); buildHotbar(); updateHud(true);
     return 'Set: ' + sure.join(', ') + (guess.length ? '. Guessed (check these): ' + guess.join(', ') : '') + (skipped.length ? '. Not used here: ' + skipped.join(', ') : '') + '.';
   }
   $('keyImportBtn').addEventListener('click', function () { $('keyImportMsg').textContent = importKeys($('keyImport').value); });
-  $('keysReset').addEventListener('click', function () { keysFor = JSON.parse(JSON.stringify(DEFAULT_KEYS)); store('arena-keys-v6', keysFor); rebuildKeyMap(); renderKeys(); buildHotbar(); updateHud(true); });
+  $('keysReset').addEventListener('click', function () { keysFor = JSON.parse(JSON.stringify(DEFAULT_KEYS)); store('arena-keys-v7', keysFor); rebuildKeyMap(); renderKeys(); buildHotbar(); updateHud(true); });
 
   // ---------- drawing ----------
   var W = 0, H = 0, DPR = 1, zoom = 1;

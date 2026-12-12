@@ -53,10 +53,11 @@
 
   // ---------- buildings ----------
   function spike(g, x, y, r, tier, team, rot) {
-    var n = 9, pts = [];
-    for (var i = 0; i < n * 2; i++) { var a = i * Math.PI / n + (rot || 0), rr = i % 2 ? r * 0.6 : r; pts.push(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+    var n = 8, pts = [];
+    r *= 1.15; // points reach a little past the solid body
+    for (var i = 0; i < n * 2; i++) { var a = i * Math.PI / n + (rot || 0), rr = i % 2 ? r * 0.76 : r; pts.push(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
     poly(g, pts); g.fillStyle = STEEL; g.fill(); outline(g);
-    circle(g, x, y, r * 0.52); g.fillStyle = TIER[tier] || TIER.stone; g.fill(); outline(g);
+    circle(g, x, y, r * 0.64); g.fillStyle = TIER[tier] || TIER.stone; g.fill(); outline(g);
     if (team >= 0) { circle(g, x, y, r * 0.24); g.fillStyle = TEAM[team].ring; g.fill(); outline(g, 2); }
   }
   function wall(g, x, y, r, tier, team) {

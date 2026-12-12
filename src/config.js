@@ -30,7 +30,7 @@
     wallRadius: 40,          // GUESS
     doorRadius: 40,          // GUESS
     padRadius: 34,           // GUESS
-    placeGap: 4,             // GUESS: gap between you and what you place
+    placeGap: 1,             // from the recording: a placed spike sits right against the placer
     placeOverlapTolerance: 8,// unused while placeOnPlayers is on
     foodRevertsToWeapon: true,   // player report
     buildingHitAddsDamage: true, // GUESS: a hit on a building does weapon damage plus the wiki 'building' bonus, so buildings can be broken in a fight
