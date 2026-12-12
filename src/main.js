@@ -30,16 +30,16 @@
   // Default keys. Two keys per action; change them under Settings.
   var ACTIONS = [
     ['up', 'Move up'], ['down', 'Move down'], ['left', 'Move left'], ['right', 'Move right'],
-    ['weapon', 'Weapon'], ['secondary', 'Shield / bow'], ['food', 'Food'], ['wall', 'Wall'], ['spike', 'Spike'], ['door', 'Door'], ['pad', 'Pad'],
+    ['weapon', 'Weapon'], ['secondary', 'Shield / bow'], ['food', 'Soup'], ['wall', 'Wall'], ['spike', 'Spike'], ['door', 'Door'], ['pad', 'Pad'],
     ['shop', 'Open hat shop'], ['pause', 'Pause']
   ];
   var DEFAULT_KEYS = {
     up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
-    weapon: ['Space', 'Digit1'], secondary: ['Digit2', 'KeyE'], food: ['KeyQ', 'Digit3'], wall: ['KeyH', 'Digit4'], spike: ['KeyV', 'Digit5'],
-    door: ['KeyU', 'Digit6'], pad: ['AltLeft', 'Digit7'], shop: ['KeyC', 'KeyB'], pause: ['KeyP', '']
+    weapon: ['Space', 'Digit1'], secondary: ['ControlLeft', 'Digit2'], food: ['KeyQ', 'Digit3'], wall: ['Digit4', ''], spike: ['KeyV', 'Digit5'],
+    door: ['KeyH', 'Digit6'], pad: ['KeyF', 'Digit7'], shop: ['KeyC', 'KeyB'], pause: ['KeyP', '']
   };
   var keysFor = JSON.parse(JSON.stringify(DEFAULT_KEYS));
-  (function () { var k = load('arena-keys-v5', null); if (k) for (var a in keysFor) if (Array.isArray(k[a])) keysFor[a] = [k[a][0] || '', k[a][1] || '']; })();
+  (function () { var k = load('arena-keys-v6', null); if (k) for (var a in keysFor) if (Array.isArray(k[a])) keysFor[a] = [k[a][0] || '', k[a][1] || '']; })();
   var actionOf = {};
   function rebuildKeyMap() { actionOf = {}; for (var a in keysFor) keysFor[a].forEach(function (c) { if (c) actionOf[c] = a; }); }
   rebuildKeyMap();
@@ -125,7 +125,7 @@
     if (slot === 'weapon') return cap(p.tier) + ' ' + p.weaponType + ': ' + p.weapon.damage + ' damage, ' + p.weapon.reload + 's reload';
     if (slot === 'secondary') return p.secondaryType === 'shield' ? 'Shield: blocks ' + Math.round(p.shield.protection * 100) + '% from the front while held'
       : p.secondaryType === 'bow' ? 'Bow: ' + p.bow.damage + ' damage, ' + p.bow.reload + 's reload' : 'No secondary';
-    if (slot === 'food') return 'Food: heals ' + p.food.heal + ' every ' + p.food.reload + 's';
+    if (slot === 'food') return 'Soup: heals ' + p.food.heal + ' every ' + p.food.reload + 's';
     if (slot === 'spike') return 'Spike: ' + p.spike.damage + ' damage per tick to the enemy';
     if (slot === 'pad') return { boost: 'Boost pad: flings whoever steps on it', trap: 'Bear trap: ' + p.pad.damage + ' damage and a stun', heal: 'Heal pad: heals you while you stand on it' }[p.padType];
     return cap(slot);
@@ -229,7 +229,7 @@
         var code = (e.code === 'Backspace' || e.code === 'Delete') ? '' : e.code;
         if (code) for (var a in keysFor) keysFor[a] = keysFor[a].map(function (c) { return c === code ? '' : c; });
         keysFor[rebinding.action][rebinding.index] = code;
-        store('arena-keys-v5', keysFor); rebuildKeyMap();
+        store('arena-keys-v6', keysFor); rebuildKeyMap();
       }
       rebinding = null; renderKeys(); buildHotbar(); updateHud(true);
       return;
@@ -370,7 +370,7 @@
   }
   // Import a settings export from the game. The export names each action by its default key, so only
   // the actions the player has confirmed are certain; the rest are best guesses and are listed as such.
-  var EXPORT_ACTIONS = { _1: ['weapon', true], _2: ['secondary', true], b: ['food', true], h: ['spike', true], p: ['pad', false], v: ['wall', false], u: ['door', false] };
+  var EXPORT_ACTIONS = { _1: ['weapon', true], _2: ['secondary', true], b: ['food', true], h: ['spike', true], v: ['door', true] };
   function codeFromKeyCode(n) {
     if (n >= 65 && n <= 90) return 'Key' + String.fromCharCode(n);
     if (n >= 48 && n <= 57) return 'Digit' + (n - 48);
@@ -391,11 +391,11 @@
       keysFor[m[0]][0] = code;
       (m[1] ? sure : guess).push(keyName(code) + ' = ' + m[0]);
     });
-    store('arena-keys-v5', keysFor); rebuildKeyMap(); renderKeys(); buildHotbar(); updateHud(true);
+    store('arena-keys-v6', keysFor); rebuildKeyMap(); renderKeys(); buildHotbar(); updateHud(true);
     return 'Set: ' + sure.join(', ') + (guess.length ? '. Guessed (check these): ' + guess.join(', ') : '') + (skipped.length ? '. Not used here: ' + skipped.join(', ') : '') + '.';
   }
   $('keyImportBtn').addEventListener('click', function () { $('keyImportMsg').textContent = importKeys($('keyImport').value); });
-  $('keysReset').addEventListener('click', function () { keysFor = JSON.parse(JSON.stringify(DEFAULT_KEYS)); store('arena-keys-v5', keysFor); rebuildKeyMap(); renderKeys(); buildHotbar(); updateHud(true); });
+  $('keysReset').addEventListener('click', function () { keysFor = JSON.parse(JSON.stringify(DEFAULT_KEYS)); store('arena-keys-v6', keysFor); rebuildKeyMap(); renderKeys(); buildHotbar(); updateHud(true); });
 
   // ---------- drawing ----------
   var W = 0, H = 0, DPR = 1, zoom = 1;

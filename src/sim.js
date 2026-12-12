@@ -71,9 +71,9 @@
       this._makePlayer(1, loadouts[1], A * 0.5 + 280, A * 0.5, Math.PI)
     ];
     // Natural cover, mirrored through the centre so neither side is favoured. Solid, cannot be broken.
-    // Layout is my own; the real maps have rocks and bushes that get used as the back of a trap.
+    // Layout is my own; the real maps have rocks and trees that get used as the back of a trap.
     if (opts.obstacles !== false) {
-      var OB = [[0, -240, 46, 'rock'], [-380, -360, 42, 'bush'], [380, -360, 46, 'rock'], [-600, 0, 42, 'bush'], [-180, -580, 42, 'bush'], [-700, -600, 50, 'rock']];
+      var OB = [[0, -300, 72, 'rock'], [-430, -390, 84, 'tree'], [430, -400, 72, 'rock'], [-640, 0, 84, 'tree'], [-200, -670, 84, 'tree'], [-740, -640, 72, 'rock']];
       for (var oi = 0; oi < OB.length; oi++) for (var sg = -1; sg <= 1; sg += 2) {
         this.buildings.push({ id: this.nextId++, kind: OB[oi][3], slot: 'none', owner: -1, tier: 'none', x: A * 0.5 + sg * OB[oi][0], y: A * 0.5 + sg * OB[oi][1], r: OB[oi][2],
           hp: Infinity, maxHp: Infinity, damage: 0, dir: 0, born: 0, hurt: 0, open: false, ready: 0, lastBoost: [-9, -9], healT: 0 });
@@ -103,7 +103,7 @@
       secondaryType: sec,
       bow: pickTier(TR.STATS.bows, tier),
       shield: pickTier(TR.STATS.shields, tier),
-      spike: pickTier(TR.STATS.spikes, tier),
+      spike: (function (sp) { sp = Object.assign({}, sp); sp.hp = Math.round(sp.hp * TR.CONFIG.spikeHpScale); return sp; })(pickTier(TR.STATS.spikes, tier)),
       wall: pickTier(TR.STATS.walls, tier),
       door: pickTier(TR.STATS.doors, tier),
       padType: padType,
@@ -250,7 +250,7 @@
       var b = this.buildings[i];
       var bx = b.x - p.x, by = b.y - p.y, bd = Math.sqrt(bx * bx + by * by) || 0.001;
       if (bd - b.r <= reach && Math.abs(angDiff(Math.atan2(by, bx), p.aim)) <= half + Math.asin(Math.min(1, b.r / bd))) {
-        this._damageBuilding(i, st.building * bldMul);
+        this._damageBuilding(i, (st.building + (c.buildingHitAddsDamage && st.damage ? st.damage : 0)) * bldMul);
       }
     }
   };
@@ -338,6 +338,7 @@
           p.stats.healed += p.hp - before;
           p.cd.food = p.food.reload;
           this.events.push({ type: 'eat', who: i, x: p.x, y: p.y, amount: p.hp - before });
+          if (c.foodRevertsToWeapon) p.item = 'weapon'; // player report: the game puts your weapon back in hand after you eat
         }
       } else if (pressed && p.cd.build <= 0) {
         if (this._place(p, p.item)) {

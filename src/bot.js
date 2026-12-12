@@ -14,7 +14,7 @@
   TR.DIFFICULTY = {
     easy:    { label: 'Easy', double: false, pin: 0,    reaction: 0.36, aimErr: 0.40, hesitate: [0.25, 0.65], actionDelay: 0.30, plan: 0,  angles: 0,  bait: 0,   flank: false, kite: 0,   predict: 0,   healAt: 28, healTo: 60,  healDelay: 0.7,  strafe: 0,   dodge: 0,  breakout: false },
     medium:  { label: 'Medium', double: false, pin: 0,  reaction: 0.24, aimErr: 0.20, hesitate: [0.10, 0.35], actionDelay: 0.20, plan: 2,  angles: 16, bait: 0.25, flank: false, kite: 0.2, predict: 0.3, healAt: 40, healTo: 75,  healDelay: 0.4,  strafe: 0.4, dodge: 6,  breakout: true },
-    hard:    { label: 'Hard', double: false, pin: 1.5,    reaction: 0.15, aimErr: 0.10, hesitate: [0.03, 0.16], actionDelay: 0.12, plan: 6,  angles: 28, bait: 0.6,  flank: true,  kite: 0.5, predict: 0.7, healAt: 50, healTo: 88,  healDelay: 0.22, strafe: 0.7, dodge: 12, breakout: true },
+    hard:    { label: 'Hard', double: true, pin: 1.5,    reaction: 0.15, aimErr: 0.10, hesitate: [0.03, 0.16], actionDelay: 0.12, plan: 6,  angles: 28, bait: 0.6,  flank: true,  kite: 0.5, predict: 0.7, healAt: 50, healTo: 88,  healDelay: 0.22, strafe: 0.7, dodge: 12, breakout: true },
     expert:  { label: 'Expert', double: true, pin: 0.8,  reaction: 0.09, aimErr: 0.04, hesitate: [0, 0.06],    actionDelay: 0.07, plan: 12, angles: 40, bait: 0.85, flank: true,  kite: 0.8, predict: 0.9, healAt: 56, healTo: 96,  healDelay: 0.1,  strafe: 0.9, dodge: 16, breakout: true },
     extreme: { label: 'Extreme', double: true, pin: 0.4, reaction: 0.03, aimErr: 0,    hesitate: [0, 0],       actionDelay: 0.034, plan: 30, angles: 60, bait: 1,    flank: true,  kite: 1,   predict: 1,   healAt: 60, healTo: 100, healDelay: 0.03, strafe: 1,   dodge: 20, breakout: true }
   };
@@ -90,15 +90,28 @@
     this.selfT -= dt;
     if (this.selfT <= 0) {
       this.selfT = 0.2;
-      this.trappedSelf = d.breakout && !sim.freedom(me.x, me.y, me.r, null, this.i).escaped;
+      var wasTrapped = this.trappedSelf;
+      this.trappedSelf = !sim.freedom(me.x, me.y, me.r, null, this.i).escaped;
+      if (wasTrapped && !this.trappedSelf) { this.stuckT = 0; this.lastPos = null; } // out: stop chopping and go
     }
-    if (this.trappedSelf) {
+    // wedged: wants to get somewhere but has barely moved, and is not in a fight. Cut a way out.
+    this.stuckT = (this.stuckT || 0) - dt; this.stuckCheck = (this.stuckCheck || 0) - dt;
+    if (this.stuckCheck <= 0) {
+      this.stuckCheck = 0.8;
+      var far = dist > me.r + me.weapon.range + c.meleeReachBonus + foe.r + 30;
+      if (this.lastPos && far && Math.hypot(me.x - this.lastPos.x, me.y - this.lastPos.y) < 14) this.stuckT = 2;
+      this.lastPos = { x: me.x, y: me.y };
+    }
+    if (this.trappedSelf || this.stuckT > 0) {
       this._note2('breakout');
       var best = null, bestScore = Infinity, reach = me.r + me.weapon.range + c.meleeReachBonus;
       for (var bi = 0; bi < sim.buildings.length; bi++) {
         var b = sim.buildings[bi], bd = Math.hypot(b.x - me.x, b.y - me.y);
         if (bd - b.r > reach || !sim.solidFor(b, this.i)) continue;
-        var score = b.hp / Math.max(1, me.weapon.building);
+        if (b.owner < 0) continue; // rocks and trees cannot be broken
+        // merely wedged, not enclosed: only cut what is actually in the way
+        if (!this.trappedSelf && (bd > me.r + b.r + 26 || Math.abs(angDiff(Math.atan2(b.y - me.y, b.x - me.x), toFoe)) > 1.0)) continue;
+        var score = b.hp / Math.max(1, me.weapon.building) + Math.abs(angDiff(Math.atan2(b.y - me.y, b.x - me.x), toFoe)) * 40;
         if (score < bestScore) { bestScore = score; best = b; }
       }
       if (best) {
@@ -107,6 +120,7 @@
         else { out.select = 'weapon'; out.use = true; }
         return out;
       }
+      if (this.stuckT > 0 && !this.trappedSelf) { out.mx = dx / dist; out.my = dy / dist; out.aim = toFoe; out.select = 'weapon'; this.queue.length = 0; return out; }
     }
 
     // --- queued build steps (bait pairs, trap closers) ---
@@ -430,7 +444,7 @@
 
   // Nudge movement away from the opponent's spikes so the bot does not walk into them.
   Bot.prototype._steer = function (out, me, margin) {
-    if (!margin) return out;
+    if (!margin || this.stuckT > 0) return out;
     var sim = this.sim, c = sim.cfg, ax = 0, ay = 0;
     for (var i = 0; i < sim.buildings.length; i++) {
       var b = sim.buildings[i];

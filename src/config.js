@@ -32,6 +32,9 @@
     padRadius: 34,           // GUESS
     placeGap: 4,             // GUESS: gap between you and what you place
     placeOverlapTolerance: 8,// unused while placeOnPlayers is on
+    foodRevertsToWeapon: true,   // player report
+    buildingHitAddsDamage: true, // GUESS: a hit on a building does weapon damage plus the wiki 'building' bonus, so buildings can be broken in a fight
+    spikeHpScale: 0.464,         // wiki page says sapphire spike 325 hp, the data module says 700; the page value is used
     placeOnPlayers: true,    // player report: buildings can be placed right onto players
     spikeTick: 0.15,         // WIKI: spike page trivia says 0.15s, the info card says 0.1s
     spikeContactMargin: 6,   // GUESS: how close counts as touching a spike

@@ -101,6 +101,16 @@
     g.closePath(); g.fillStyle = '#9b958c'; g.fill(); g.lineWidth = 4; g.strokeStyle = INK; g.stroke();
     g.beginPath(); g.ellipse(x - r * 0.2, y - r * 0.25, r * 0.42, r * 0.28, -0.5, 0, 6.2832); g.fillStyle = '#b9b3a8'; g.fill();
   }
+  function tree(g, x, y, r, seed) {
+    // broad leafy canopy, drawn wider than the trunk you collide with
+    var R = r * 1.3, n = 7, rot = seed * 0.9;
+    for (var pass = 0; pass < 2; pass++) {
+      var rr = pass ? R * 0.62 : R;
+      g.beginPath();
+      for (var i = 0; i <= n * 2; i++) { var a = i * Math.PI / n + rot + pass * 0.45, q = i % 2 ? rr * 0.58 : rr; if (i) g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); else g.moveTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
+      g.closePath(); g.lineJoin = 'round'; g.fillStyle = pass ? '#8fd45a' : '#6fbf45'; g.fill(); g.lineWidth = pass ? 3 : 5; g.strokeStyle = INK; g.stroke();
+    }
+  }
   function bush(g, x, y, r, seed) {
     for (var i = 0; i < 6; i++) {
       var a = i / 6 * 6.2832 + seed, cx = x + Math.cos(a) * r * 0.42, cy = y + Math.sin(a) * r * 0.42;
@@ -112,6 +122,7 @@
   function building(g, b, time) {
     if (b.kind === 'rock') return rock(g, b.x, b.y, b.r, b.id);
     if (b.kind === 'bush') return bush(g, b.x, b.y, b.r, b.id);
+    if (b.kind === 'tree') return tree(g, b.x, b.y, b.r, b.id);
     if (b.kind === 'spike') spike(g, b.x, b.y, b.r, b.tier, b.owner, b.id * 0.7);
     else if (b.kind === 'wall') wall(g, b.x, b.y, b.r, b.tier, b.owner);
     else if (b.kind === 'door') door(g, b.x, b.y, b.r, b.tier, b.owner, b.open);
@@ -155,10 +166,12 @@
     g.beginPath(); g.moveTo(ex, -ey); g.lineTo(r - 6, 0); g.lineTo(ex, ey); g.lineWidth = 1.5; g.strokeStyle = '#f4f1e6'; g.stroke();
   }
   function foodIcon(g, x, y, s) {
-    g.beginPath(); g.moveTo(x - s, y + s * 0.6); g.lineTo(x + s, y + s * 0.6); g.lineTo(x + s * 0.75, y - s * 0.5); g.lineTo(x - s * 0.75, y - s * 0.5); g.closePath();
-    g.fillStyle = '#f1d9a8'; g.fill(); outline(g, 2.5);
-    g.beginPath(); g.roundRect(x - s * 0.85, y - s * 0.75, s * 1.7, s * 0.45, 4); g.fillStyle = '#f7a8b8'; g.fill(); outline(g, 2.5);
-    circle(g, x, y - s * 0.95, s * 0.22); g.fillStyle = '#d8455a'; g.fill(); outline(g, 2);
+    // bowl of soup
+    g.beginPath(); g.moveTo(x - s, y - s * 0.2); g.quadraticCurveTo(x - s * 0.85, y + s * 0.9, x, y + s * 0.9); g.quadraticCurveTo(x + s * 0.85, y + s * 0.9, x + s, y - s * 0.2); g.closePath();
+    g.fillStyle = '#e9e2d4'; g.fill(); outline(g, 2.5);
+    g.beginPath(); g.ellipse(x, y - s * 0.2, s, s * 0.36, 0, 0, TAU); g.fillStyle = '#e58a2e'; g.fill(); outline(g, 2.5);
+    circle(g, x - s * 0.35, y - s * 0.22, s * 0.14); g.fillStyle = '#7fc25a'; g.fill();
+    circle(g, x + s * 0.3, y - s * 0.15, s * 0.14); g.fillStyle = '#f4d35e'; g.fill();
   }
 
   // ---------- hats and accessories (top-down, centred on the head, facing +x) ----------
